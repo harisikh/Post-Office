@@ -401,58 +401,144 @@
 }
 
 /* ---------------------------------------------------------------------
- * THE HINT — a second line of ink, under the first.
+ * THE HINT — its own line of ink, down beside the fastening.
  *
  * BRIEF §8.1 puts a hint on every protected envelope and §10.1 says she reads
  * it with the same glass she reads everything else with. So it is the SAME
- * element as the situation line, at the same true-to-the-object scale, moved
- * down and set a little smaller and a little paler — the way a second thought
- * added under an address actually looks, rather than a caption.
+ * element as the situation line, in the same ink, at the same true-to-the-object
+ * scale — one piece of writing on one envelope, at whatever size the envelope
+ * happens to be drawn.
  *
- * Sized in cqh like its sibling, so it is illegible strokes on the wall and a
- * readable line under the lens without either being decided separately.
+ * WHAT CHANGED, AND WHY IT HAD TO. This used to sit directly under the
+ * situation line on the flap, at 6cqh. On the wall that was fine, because
+ * nothing up there is meant to be legible. In her hand it was nine pixels of
+ * script face, which is not small writing, it is texture — the hint was
+ * rendering perfectly and could not be read by anyone.
+ *
+ * The flap has no more room: the situation line spends all of it, and the wax
+ * is waiting at 45%. So the hint moved to the band this object actually has
+ * spare, below the twine and across the bottom flap, where it can be set half
+ * again as large and nearly twice as wide. The full argument, including why
+ * that is also where a person would have written it, is in src/data/envelope.ts
+ * above --env-hint-top.
+ *
+ * Still sized in cqh like its sibling, so it is illegible strokes on the wall
+ * and readable writing in her hand without either being decided separately.
  * ------------------------------------------------------------------- */
 
 .hint {
-  /* Below the situation line, allowing for that line running to two rows. */
-  top: calc(var(--env-ink-top) + 22cqh);
-  /* Slightly indented, the way an afterthought sits under what it answers. */
-  left: calc(var(--env-ink-left) + 3%);
+  top: var(--env-hint-top);
+  left: var(--env-hint-left);
+  width: var(--env-hint-width);
 
-  font-size: 6cqh;
+  /* Its own lean. Written at a different moment from the line above it. */
+  transform: rotate(var(--env-hint-angle));
+
+  /*
+   * 10cqh against the situation line's 7.5. Larger, where the old one was
+   * smaller, and that inversion is the point: this is the line she has to read
+   * while her other hand is on the wheels, and the one above it she has already
+   * read on the wall.
+   */
+  font-size: 10cqh;
   /* Fainter: written later, with whatever pen was to hand. */
   color: color-mix(in srgb, var(--ink-900) calc(var(--env-ink-alpha) * 76%), transparent);
 }
 
 /* ---------------------------------------------------------------------
- * THE BRASS CLASP — PLACEHOLDER (BRIEF §8.1).
+ * THE BRASS CLASP, AT WALL SIZE (BRIEF §8.1).
  *
- * >>> This is deliberately plain and is not the design. <<<
+ * A small stamped fitting sitting astride the flap's left-hand crease: a plate
+ * riveted to the body, and a tongue coming down over it from the flap. Its
+ * position and its angle are solved from that crease rather than seeded loose —
+ * see the long note in src/data/envelope.ts.
  *
- * The brief wants a small brass clasp threaded through the flap, visible from
- * across the room, and releasing into the opening sequence when the stamp-wheel
- * comes down. The clasp and the wheel are one object designed together, and
- * that happens in the session that builds the wheel.
+ * ---------------------------------------------------------------------------
+ * WHAT IT HAS TO DO AT THIS SIZE, WHICH IS ALMOST NOTHING.
  *
- * What is here is the minimum that makes a protected envelope PHYSICALLY
- * distinguishable rather than badged, so the rest of the plumbing can be built
- * and tested against something real: a small brass bar lying across the flap,
- * where the clasp will be. Nothing about its shape, finish or lighting has been
- * designed. Replace it wholesale.
+ * A pigeonhole is about 47px across on a phone and the envelope standing in it
+ * is around 33px on its long edge, so this whole fitting is THREE PIXELS. There
+ * is no shape to see at three pixels. What BRIEF §8.1 actually asks for at this
+ * distance is not a legible clasp, it is a TELL: "she can see the clasp from
+ * across the room, long before she's close enough to read the hint."
+ *
+ * Three pixels of brass on a pale envelope is a very good tell, because it is
+ * the only metal on the object. Everything else out here is paper, ink, twine
+ * and wax, none of which is that colour and none of which catches light that
+ * way. So the wall version spends its entire budget on being brass — the right
+ * hue and one hairline of lamp along the top — and spends nothing on structure,
+ * which would be sub-pixel mud.
+ *
+ * The hand version in OpeningSequence.module.css adds the pin, the punched
+ * slot, the tongue's thickness and the shadow it throws, and adds them at a size
+ * where each is a real detail rather than a rumour. It SIMPLIFIES here; it does
+ * not contradict. Same place, same angle, same brass.
  * ------------------------------------------------------------------- */
 
 .clasp {
   position: absolute;
-  left: 50%;
-  top: calc(var(--env-twine-y) - 9%);
-  width: 13%;
-  height: 5%;
-  transform: translateX(-50%);
+  left: var(--env-clasp-x);
+  top: var(--env-clasp-y);
+  width: var(--env-clasp-size);
 
-  background: var(--brass-500);
-  border-radius: 1px;
+  /*
+   * A ratio, not a percentage height. The envelope is 1.4:1, so a percentage
+   * of the height and a percentage of the width are different lengths — and
+   * this fitting has to be the same shape on the wall as it is in her hand,
+   * where the box it sits in is a different size again. A ratio is the only
+   * spelling that survives both.
+   */
+  aspect-ratio: 2.4;
+
+  /*
+   * Centred on the crease, then laid along it. The skew is the play in a
+   * stamped part sitting in a punched slot: a real one is never quite square.
+   */
+  transform: translate(-50%, -50%)
+    rotate(calc(var(--env-clasp-angle) + var(--env-clasp-skew)));
+
+  /*
+   * THE ELEMENT IS THE PLATE, AND THE PSEUDO-ELEMENT IS THE TONGUE ON TOP OF
+   * IT — not the other way round, which is how this was first written.
+   *
+   * The natural reading is that .clasp is the tongue and ::before is the plate
+   * behind it, and it does not work: this element carries a transform, so it
+   * is its own stacking context, and inside one the element's own background
+   * paints BEFORE its children — including a child with z-index: -1. The plate
+   * would have covered the tongue it is supposed to sit under. The wax has the
+   * same note on its dribble, for the same reason.
+   *
+   * Turning the two around removes the problem instead of fighting it. Paint
+   * order alone now says which part is on which, and there is no z-index on
+   * either of them.
+   */
+  background-color: var(--brass-600);
+  border-radius: var(--radius-hairline);
+
+  /* The paper darkening under the fitting — it is lying ON the envelope. */
   box-shadow:
-    inset var(--lamp) 0 rgba(255, 224, 170, 0.5),
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.5),
+    var(--lamp-away) 0 rgba(8, 4, 1, 0.5);
+}
+
+/*
+ * The tongue: the part that comes down over the crease from the flap side,
+ * brighter than the plate because it is the face turned toward the lamp.
+ *
+ * Inset unevenly — tighter top and bottom than at the ends — so a margin of
+ * plate shows all the way round it. That margin is the whole of what makes this
+ * read as two parts fastened together rather than one brass dash, and at wall
+ * size it is the only structure that survives at all.
+ */
+.clasp::before {
+  content: '';
+  position: absolute;
+  inset: 16% 22%;
+
+  background-color: var(--brass-400);
+  border-radius: var(--radius-hairline);
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 224, 170, 0.6),
     inset var(--lamp-away) 0 rgba(8, 4, 1, 0.4);
 }
 

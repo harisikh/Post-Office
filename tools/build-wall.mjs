@@ -54,12 +54,37 @@
  *   heart      true for a Heart Letter
  *   protected  true if a brass clasp holds this envelope shut
  *   hint       what the clasp wants, written in ink beside it
+ *   wheels     how many letter wheels the stamp-wheel is built with
  *
- * The last two are new and they are DELIBERATELY PUBLIC. BRIEF §8.1 puts the
- * clasp where she can see it from across the room and the hint where the
- * reading glass can read it, which means both have to reach the browser. The
- * password does not, ever — see the sweep at the bottom of this file, which
- * fails the build rather than trusting the whitelist to have held.
+ * The last three are DELIBERATELY PUBLIC. BRIEF §8.1 puts the clasp where she
+ * can see it from across the room and the hint where the reading glass can read
+ * it, which means both have to reach the browser. The password does not, ever —
+ * see the sweep at the bottom of this file, which fails the build rather than
+ * trusting the whitelist to have held.
+ *
+ * ---------------------------------------------------------------------------
+ * `wheels` IS THE PASSWORD'S LENGTH, AND PUBLISHING IT IS A CHOICE.
+ *
+ * The stamp-wheel is a physical object with a fixed number of brass wheels on
+ * its spindle, so the number of wheels IS the length of the word — there is no
+ * way to build the thing without telling her how many letters to spell. That
+ * could have been dodged by always showing six, but a machine with a wheel that
+ * must be left blank is not a stamp-wheel, it is a text field with serifs.
+ *
+ * So it is published deliberately rather than leaked accidentally, and the cost
+ * is genuinely small: BRIEF §8.1 already fixes every password in this project at
+ * five or six letters, in a committed document, so the length was public before
+ * this field existed. What it buys is that she can see at a glance whether the
+ * word she has in mind is even the right shape — which is help, and help at the
+ * clasp is the one place this project should be generous.
+ *
+ * It is the NORMALISED length — what normalisePassword() in src/data/password.ts
+ * will actually hash — because that is the string she spells out on the wheels.
+ * A trailing space in the manifest must not become a seventh wheel she has to
+ * guess is a space.
+ *
+ * The length is all that escapes. Not the letters, not their positions, not a
+ * checksum of them: a number between five and six.
  *
  * BRIEF §8 narrowed what is secret to one thing — CONTENT — so several fields
  * that used to be stripped could now be published without harm. They are still
@@ -93,6 +118,19 @@
 import { readFile, writeFile, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+
+/*
+ * Imported rather than copied, unlike the style-code lists below.
+ *
+ * The duplication argument that applies to PALETTE_CODES does not apply here:
+ * that one is duplicated because its counterpart is TypeScript compiled for the
+ * browser and cannot be imported by a Node script. tools/keys.mjs is a Node
+ * module like this one, so there is no barrier to cross — and this is the
+ * function that decides how many letters she has to spell. A private third copy
+ * of it, drifting, would put a seven-wheel machine in front of a six-letter
+ * word, which is a letter that can never be opened.
+ */
+import { normalisePassword } from './keys.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -296,6 +334,24 @@ async function main() {
       if (entry.protected === true) {
         published.protected = true;
         published.hint = entry.hint;
+
+        /*
+         * How many wheels the machine is built with — see the note at the top.
+         *
+         * Thrown rather than defaulted. A protected entry with no password is
+         * an item nobody can ever open, including me, and the failure mode
+         * without this check is silent: it publishes as clasped, draws a
+         * machine with zero wheels, and refuses every word she tries forever.
+         * Better to refuse to publish it.
+         */
+        const word = typeof entry.password === 'string' ? normalisePassword(entry.password) : '';
+        if (word === '') {
+          throw new Error(
+            `${entry.id}: marked protected but carries no password. ` +
+              `Nothing could ever open it — add the password or drop the flag.`,
+          );
+        }
+        published.wheels = word.length;
       }
 
       return published;
@@ -320,7 +376,16 @@ async function main() {
    * and the only thing still worth enforcing is that nothing outside the list
    * gets out.
    */
-  const ALLOWED = new Set(['blob', 'slot', 'seed', 'label', 'heart', 'protected', 'hint']);
+  const ALLOWED = new Set([
+    'blob',
+    'slot',
+    'seed',
+    'label',
+    'heart',
+    'protected',
+    'hint',
+    'wheels',
+  ]);
 
   for (const entry of wallEntries) {
     for (const key of Object.keys(entry)) {

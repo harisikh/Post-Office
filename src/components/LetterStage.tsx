@@ -424,6 +424,27 @@ export default function LetterStage({
              * for the letter arriving, and silence is the other outcome.
              */
             onTryPassword={setPassword}
+            /*
+             * WHETHER THE MACHINE IS STILL TURNING — not whether it worked.
+             *
+             * This is the one thing about an attempt that goes back down to the
+             * envelope, and it is safe to send precisely because it is the same
+             * for both answers: 'loading' begins when the press makes contact
+             * and ends when the browser has finished deriving and trying the
+             * key, whether that key opened anything or not. A right word and a
+             * wrong one are identical through this prop.
+             *
+             * It is emphatically NOT `status === 'error'`, which is the thing
+             * that must never leave this component. useLetterBody sets that,
+             * and the note in it is clear that nothing may render it — see also
+             * the effect above, which has no else branch for the same reason.
+             *
+             * What it buys is that the press holds down for as long as the
+             * 600,000 PBKDF2 rounds actually take on her phone instead of for a
+             * number somebody guessed, so the pause reads as a machine under
+             * load rather than as a site that has stopped responding.
+             */
+            working={status === 'loading'}
             onAdvance={advance}
             onPutBack={close}
             onGone={onClose}

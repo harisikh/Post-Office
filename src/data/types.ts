@@ -150,4 +150,21 @@ export interface WallEntry {
    * reach. See the sweeps in tools/build-wall.mjs and tools/verify-dist.mjs.
    */
   hint?: string;
+  /**
+   * How many letter wheels the stamp-wheel is built with — which is the length
+   * of the password, published on purpose (BRIEF §8.1).
+   *
+   * A stamp-wheel is a physical object with a fixed number of brass wheels on
+   * its spindle. There is no way to build one without saying how many letters
+   * the word has, and the alternative — always six, one of them left blank —
+   * is not a machine, it is a text field with serifs.
+   *
+   * The cost is close to nothing: the brief already fixes every password at
+   * five or six letters, in a committed document. The gain is that she can see
+   * whether the word she has in mind is even the right shape. See the long note
+   * in tools/build-wall.mjs, which is what writes this field.
+   *
+   * Present only on protected items, and never anything but a length.
+   */
+  wheels?: number;
 }

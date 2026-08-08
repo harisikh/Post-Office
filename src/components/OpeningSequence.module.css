@@ -31,10 +31,78 @@
  * and are dropped there. They SIMPLIFY with size; they do not contradict.
  */
 
+/* ---------------------------------------------------------------------
+ * THE HAND — the envelope and whatever it is being held over.
+ *
+ * A bare positioning shell with no appearance of its own. It exists for one
+ * reason: at the clasp step the envelope is lowered onto the stamp-wheel's bed,
+ * and that lowering CANNOT be written onto the envelope itself.
+ *
+ * The envelope's own `y` is not a position, it is the gesture. Its rotation is
+ * derived from it — the envelope turns upright exactly as far as she has pulled
+ * it out of the slot — and its drag constraints are measured against it. Adding
+ * fifty pixels of "and now it rests on the machine" to that same value would
+ * rotate the envelope a third of the way back onto its edge and shift the whole
+ * gesture underneath her finger. So the drop lives one level up, where it is
+ * simply where her hand is, and the envelope goes on meaning what it meant.
+ *
+ * It also carries the envelope's seeded variables for the whole subtree, rather
+ * than the envelope carrying them for itself. The stamp-wheel is a sibling in
+ * here and has to size its bed against the envelope it is holding — see
+ * --bed-top in StampWheel.module.css.
+ * ------------------------------------------------------------------- */
+
+.hand {
+  position: absolute;
+  inset: 0;
+  /* Scenery until something in it says otherwise. The envelope, the wheels and
+   * the press each take their own input back. */
+  pointer-events: none;
+
+  /*
+   * IN FRONT OF THE BOX SHE TOOK IT OUT OF.
+   *
+   * This z-index used to be on the envelope itself, where it was competing
+   * directly with .slot's z-index 1 in LetterStage.module.css. Wrapping the
+   * envelope moved it into a new stacking context and quietly lost that fight:
+   * the pigeonhole's dark interior painted straight over the letter, and the
+   * clasp step rendered as a press and a row of wheels with a black rectangle
+   * where her hand should be.
+   *
+   * It belongs here now rather than down there. Everything in the hand — the
+   * envelope AND the machine it is being held over — is in front of the box, so
+   * the whole layer is lifted once and the parts inside it are free to order
+   * themselves against each other.
+   */
+  z-index: 2;
+}
+
+/*
+ * The layer that actually moves when she lowers the letter onto the machine.
+ *
+ * Separate from .hand, and the separation is load-bearing rather than tidy: the
+ * stamp-wheel is a sibling in .hand because it needs the same variables, but it
+ * is standing on the counter and must not move when the envelope does. With the
+ * drop written on .hand the machine came down too — the wheel row ended up
+ * twenty pixels below the bottom of the screen and the press sank into the
+ * paper it was supposed to be coming down onto.
+ *
+ * So: .hand holds the measurements, this holds the movement, and the machine
+ * stays where the counter is.
+ */
+.held {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  /* Behind the machine's press and bed, which reach over the paper. */
+  z-index: 1;
+}
+
 .envelope {
   position: absolute;
   left: 50%;
   bottom: var(--env-slot-bottom);
+  pointer-events: auto;
   /* The seeded size variation, applied to the long edge exactly as on the
    * wall — the same envelope is the same fraction of its space in both. */
   width: calc(var(--env-w) * var(--env-width));
@@ -363,7 +431,23 @@
   top: var(--env-ink-top);
   left: var(--env-ink-left);
   width: var(--env-ink-width);
-  z-index: 1;
+
+  /*
+   * ON the paper, not under it — and this is the bug that made the hint
+   * "not visible at all" rather than merely small.
+   *
+   * It used to be z-index 1, which put it below the back panel (3), the two
+   * side folds (4), the bottom flap (5) and the top flap (6). Every one of
+   * those is an opaque sheet covering most of the face, so the writing was
+   * rendering at the right size in the right place and was painted over by the
+   * envelope it was written on. It measured correctly and could not be seen,
+   * which is why it survived this long.
+   *
+   * 7 puts it above all four sheets and below the fibre, the fastenings and the
+   * seal — which is the order these things actually happened in: the envelope
+   * was folded, then it was written on, then it was clasped, tied and sealed.
+   */
+  z-index: 7;
 
   transform: rotate(var(--env-ink-angle));
   transform-origin: 0 50%;
@@ -385,57 +469,170 @@
 }
 
 /*
- * The hint, under the situation line. Same element, same ink, moved down and
- * set a little smaller — matching .hint in Envelope.module.css exactly, because
- * this is the same writing on the same envelope at a different size. If one of
- * the two changes, the other has to change with it or the object visibly
- * rewrites itself as she picks it up.
+ * THE HINT — and this is the one she actually has to read.
+ *
+ * Matching .hint in Envelope.module.css exactly, rule for rule, because this is
+ * the same writing on the same envelope at a different size. If one of the two
+ * changes, the other has to change with it or the object visibly rewrites itself
+ * as she picks it up.
+ *
+ * It is down in the band below the twine now rather than tucked under the
+ * situation line, and it is LARGER than that line rather than smaller. Both of
+ * those are this session's doing and both are forced by the same measurement:
+ * at hand size the old rule resolved to about nine pixels of Snell Roundhand
+ * inside an eighty-pixel column, which is not a hint set discreetly, it is a
+ * hint nobody can read. The reasoning is written out once, next to
+ * --env-hint-top in src/data/envelope.ts, rather than twice here.
+ *
+ * At this size 10cqh is about fifteen pixels and the column is a little over
+ * half the envelope — thirty-five characters lands in two comfortable lines,
+ * finishing well clear of the bottom edge.
  */
 .hint {
-  top: calc(var(--env-ink-top) + 22cqh);
-  left: calc(var(--env-ink-left) + 3%);
-  font-size: 6cqh;
+  top: var(--env-hint-top);
+  left: var(--env-hint-left);
+  width: var(--env-hint-width);
+  transform: rotate(var(--env-hint-angle));
+  font-size: 10cqh;
   color: color-mix(in srgb, var(--ink-900) calc(var(--env-ink-alpha) * 76%), transparent);
 }
 
 /* ---------------------------------------------------------------------
- * THE CLASP ENTRY — PLACEHOLDER. NOT DESIGNED. DELETE ON SIGHT.
+ * THE BRASS CLASP, AT HAND SIZE (BRIEF §8.1, §11.4).
  *
- * The stamp-wheel of BRIEF §8.1 replaces every rule in this block. What is here
- * is a text box and a button, positioned over the envelope so it is reachable,
- * and given no appearance at all beyond what the browser supplies.
+ * The placeholder that used to be here — a browser text box and a blue submit
+ * button floating over the paper — is gone, along with the whole idea that the
+ * word is entered on the envelope. It is entered on the machine now. See
+ * StampWheel.module.css.
  *
- * It is left deliberately, visibly plain rather than half-dressed in the
- * project's tokens. A partly-styled form would be the thing most likely to
- * survive by looking acceptable, and this must not survive.
+ * What is left in its place is the thing the brief actually asked for: a small
+ * stamped brass fastening sitting astride the flap's left-hand crease. Same
+ * position, same angle, same brass as the wall version in Envelope.module.css —
+ * this is that clasp, closer. What it adds at this size is structure it could
+ * not have had at three pixels: a punched slot in the plate, a tongue with a
+ * thickness that throws a shadow, and the pin through it.
+ *
+ * And one thing the wall version has no use for at all: it opens.
  * ------------------------------------------------------------------- */
 
 .clasp {
   position: absolute;
-  left: 50%;
-  bottom: 8%;
-  transform: translateX(-50%);
-  z-index: 3;
+  left: var(--env-clasp-x);
+  top: var(--env-clasp-y);
+  width: var(--env-clasp-size);
+  aspect-ratio: 2.4;
+  /* Above the paper and the ink, below the twine and the seal — the order the
+   * envelope was actually closed in: written on, clasped, tied, sealed. */
+  z-index: 9;
 
-  display: flex;
-  gap: 6px;
+  transform: translate(-50%, -50%)
+    rotate(calc(var(--env-clasp-angle) + var(--env-clasp-skew)));
+
+  /* The plate, riveted to the body side of the crease. */
+  background-color: var(--brass-600);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 224, 170, 0.34),
+    inset var(--lamp-away) 1px rgba(8, 4, 1, 0.5),
+    /* the fitting sitting proud of the paper */ var(--lamp-away) 2px rgba(8, 4, 1, 0.5);
+
+  /* It is paper furniture, not a target. The press is what acts on it. */
+  pointer-events: none;
 }
 
-.claspField {
-  width: 9rem;
-  font: inherit;
-  font-size: 16px; /* iOS zooms the page for anything smaller in a focused field */
+/*
+ * The punched slot the tongue drops into. Dark, because it is a hole through
+ * brass onto the shadow under it — and it is only fully visible once the tongue
+ * has swung clear, which is most of what makes the release read as a release
+ * rather than as a part sliding about.
+ */
+.clasp::before {
+  content: '';
+  position: absolute;
+  inset: 30% 16%;
+
+  background-color: var(--brass-800);
+  border-radius: var(--radius-hairline);
+  box-shadow: inset 0 1px 2px rgba(8, 4, 1, 0.85);
 }
 
-.claspPress {
-  font: inherit;
-  font-size: 16px;
+/*
+ * THE TONGUE — the part that comes down through the flap and holds it.
+ *
+ * A separate element rather than a second pseudo, because this is the piece
+ * that moves and it needs its own transform. It hinges on its left end, which
+ * is the end nearer the corner of the envelope: the rivet is there, and a
+ * fastening pivots about its rivet.
+ */
+.claspTongue {
+  position: absolute;
+  inset: 4% 6% 4% 4%;
+
+  background-color: var(--brass-300);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 232, 186, 0.7),
+    inset var(--lamp-away) 1px rgba(8, 4, 1, 0.45),
+    /* its own thickness, cast onto the plate below it */ var(--lamp-away) 1px
+      rgba(8, 4, 1, 0.55);
+
+  transform-origin: 8% 50%;
+  transition:
+    transform var(--dur-slow) var(--ease-paper),
+    box-shadow var(--dur-slow) var(--ease-paper);
+}
+
+/* The rivet it turns on. Dark, small, and not in the middle. */
+.claspTongue::after {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 8%;
+  width: 22%;
+  aspect-ratio: 1;
+  margin-top: -11%;
+
+  background-color: var(--brass-700);
+  border-radius: var(--radius-round);
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 224, 170, 0.45),
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.6);
+}
+
+/* ---------------------------------------------------------------------
+ * IT LETS GO.
+ *
+ * The one moment this fitting performs, and it happens because the press came
+ * down on it — not because a screen changed. The tongue lifts out of its slot
+ * and swings up on its rivet through a seeded arc, and stays there: an opened
+ * clasp does not tidy itself away, it hangs off the envelope until somebody
+ * closes it again.
+ *
+ * It rises as it turns, which is the part that sells it. A tongue that only
+ * rotated would be a hand on a clock face; a real one has to clear the lip of
+ * its own slot before it can swing at all, so it comes UP first and the
+ * rotation follows it out.
+ * ------------------------------------------------------------------- */
+
+.claspOpen .claspTongue {
+  transform: translateY(-46%) rotate(calc(var(--env-clasp-swing) * -1));
+  /* Off the plate now, so it throws its shadow further and catches more lamp. */
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 236, 198, 0.85),
+    inset var(--lamp-away) 1px rgba(8, 4, 1, 0.4),
+    var(--lamp-away) 3px rgba(8, 4, 1, 0.5);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .claspTongue {
+    transition-duration: 0s;
+  }
 }
 
 .fibre {
   position: absolute;
   inset: 0;
-  z-index: 7;
+  z-index: 8;
   pointer-events: none;
 
   background-image: url('../assets/grain-paper.svg');
@@ -552,13 +749,13 @@
 
 /* Stays on the body, at the point where the flap used to close. */
 .waxLeft {
-  z-index: 8;
+  z-index: 10;
   clip-path: var(--env-crack-left);
 }
 
 /* Rides the flap: a child of it, pinned to the same point. */
 .waxRight {
-  z-index: 8;
+  z-index: 10;
   clip-path: var(--env-crack-right);
 }
 
@@ -587,7 +784,7 @@
 .twineClip {
   position: absolute;
   inset: 0;
-  z-index: 9;
+  z-index: 11;
   overflow: hidden;
   pointer-events: none;
   border-radius: var(--radius-sm);
@@ -631,7 +828,7 @@
   left: var(--env-twine-knot);
   /* On the twine, near the bottom of its bow, which is where the string is. */
   top: calc(var(--env-twine-y) + var(--env-twine-sag) * 0.8);
-  z-index: 10;
+  z-index: 12;
 
   /* A finger is about 44px. The twine is thin; its target must not be. */
   width: 44px;
@@ -676,7 +873,7 @@
 .flapHandle,
 .drawHandle {
   position: absolute;
-  z-index: 11;
+  z-index: 13;
   touch-action: none;
   cursor: grab;
 }

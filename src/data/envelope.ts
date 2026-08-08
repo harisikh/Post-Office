@@ -298,6 +298,67 @@ export function envelopeVars(token: string): Record<string, string> {
   const crack = crackHalves(seed);
   const clip = flapClips(seed);
 
+  /* ------------------------------------------------------------------
+   * THE BRASS CLASP, PLACED ON THE FLAP'S OWN CUT EDGE.
+   *
+   * BRIEF §8.1 asks for "a small brass clasp threaded through the flap", and
+   * the word threaded is the whole specification: a clasp that is merely NEAR
+   * the flap is a brass ornament stuck to an envelope. It has to straddle the
+   * seam where the flap's diagonal crosses the body, because that is the only
+   * line on this object that a fastening could actually pass through.
+   *
+   * So its position is not a free trait. Two of these three numbers are read
+   * back out of the fold pattern rather than seeded independently:
+   *
+   *   claspX   IS seeded — anywhere along the left-hand diagonal
+   *   claspY   is solved so the clasp lands exactly ON that diagonal
+   *   angle    is the diagonal's own slope, so the clasp lies along the seam
+   *
+   * Seeding claspY separately would have been simpler and wrong: the flap's
+   * apex and depth are themselves seeded, so on a deep-flapped envelope the
+   * clasp would float in the middle of the paper and on a shallow one it would
+   * hang off the edge. Solving it means every envelope gets its clasp on the
+   * seam no matter how that envelope happened to be folded.
+   *
+   * THE RIGHT-HAND DIAGONAL, NOT THE LEFT.
+   *
+   * The left was the first choice, on the reasoning that the right side carries
+   * the twine's knot. That reasoning was checking the wrong axis. The knot sits
+   * at 56-68% ACROSS but at 52-60% DOWN, which is far below the flap's crease —
+   * the two were never going to meet. What is actually on the left is the
+   * writing: --env-ink-left starts at 15-22% and the block runs to about 60%,
+   * which is exactly where a clasp on the left-hand seam lands. On screen it sat
+   * on top of the word "you" in "Open when you can't sleep".
+   *
+   * The upper right of the flap is the one genuinely empty plane on this
+   * object: the wax owns the apex, the writing owns the left, the twine owns
+   * the middle, and nothing at all owns the corner between the top edge and the
+   * right-hand crease.
+   * ---------------------------------------------------------------- */
+  const flapY = trait(seed, 4, 43, 48);
+  const apexTop = trait(seed, 10, 46.5, 53.5);
+
+  /* How far along the seam it sits, as a share of the run from the corner in
+   * toward the apex. Kept off both ends: at the corner it would be falling off
+   * the edge, at the apex it would be under the seal. */
+  const alongSeam = trait(seed, 70, 0.4, 0.56);
+  const claspX = 100 - alongSeam * (100 - apexTop);
+  const claspY = alongSeam * flapY;
+
+  /*
+   * The seam's true angle on screen, in degrees.
+   *
+   * The /1.4 is not a fudge and not optional. Both coordinates above are
+   * percentages, but of different edges — claspX of the width, claspY of the
+   * height — and the envelope is 1.4 times wider than it is tall. Taking
+   * atan2 of the raw percentages would describe the slope of a square envelope
+   * and lay the clasp visibly across the crease rather than along it.
+   *
+   * Negative because this crease falls away to the LEFT as it goes down, which
+   * is a counter-clockwise rotation from horizontal.
+   */
+  const seamAngle = -(Math.atan2(flapY / 1.4, 100 - apexTop) * 180) / Math.PI;
+
   return {
     '--env-paper-base': palette.paper,
     '--env-fold-base': palette.fold,
@@ -358,6 +419,44 @@ export function envelopeVars(token: string): Record<string, string> {
     '--env-twine-sag': `${t1(seed, 13, 2.4, 4.6)}%`,
     /* Where along the wrap the knot ended up. */
     '--env-twine-knot': `${t1(seed, 14, 56, 68)}%`,
+
+    /* ------------------------------------------------------------------
+     * THE BRASS CLASP — protected envelopes only (BRIEF §8.1).
+     *
+     * Drawn from these variables at both sizes, exactly like the wax and the
+     * twine, so the clasp she can see from across the room is the same clasp
+     * she is holding when the stamp-wheel comes down on it. The geometry is
+     * solved above; what is below is only its measurements.
+     * ---------------------------------------------------------------- */
+
+    '--env-clasp-x': `${claspX.toFixed(1)}%`,
+    '--env-clasp-y': `${claspY.toFixed(1)}%`,
+    '--env-clasp-angle': `${seamAngle.toFixed(1)}deg`,
+
+    /*
+     * How big the plate is, as a share of the envelope's WIDTH — the same
+     * convention the wax uses, and for the same reason. A clasp is a stamped
+     * brass fitting a few millimetres across; it is that size on the wall and
+     * that size in her hand, and scaling it up to suit the bigger envelope
+     * would produce a padlock.
+     */
+    '--env-clasp-size': `${t1(seed, 71, 8.5, 10.5)}%`,
+
+    /*
+     * The tongue's own lie. Small: this is a stamped part sitting in a punched
+     * slot, so it has a little play in it and no more.
+     */
+    '--env-clasp-skew': `${t1(seed, 72, -7, 7)}deg`,
+
+    /*
+     * How far the tongue swings up when the word is right and it lets go.
+     *
+     * Seeded because BRIEF §13 puts variation on every fitting, and because the
+     * release is the one moment this object performs — five protected letters
+     * whose clasps all fly open through the identical arc would read as the
+     * same animation played five times, which is what it would be.
+     */
+    '--env-clasp-swing': `${t1(seed, 73, 58, 84)}deg`,
 
     /* ------------------------------------------------------------------
      * THE WAX.
@@ -440,6 +539,59 @@ export function envelopeVars(token: string): Record<string, string> {
      * same pen at the same speed.
      */
     '--env-ink-alpha': t1(seed, 64, 0.72, 0.92),
+
+    /* ------------------------------------------------------------------
+     * THE HINT — its own place on the paper, not a second line under the first.
+     *
+     * It used to be set immediately below the situation line, on the flap, at a
+     * slightly smaller size. That was tidy and it did not work, and the reason
+     * is arithmetic rather than taste.
+     *
+     * The flap is the only clear plane on the face, and it is about 45% of the
+     * envelope deep. Above the seal there is room for roughly three short lines
+     * of writing. The situation line already spends all three — "For the day we
+     * talk about the future" is thirty-seven characters in a column kept narrow
+     * so the reading glass can see it end to end. Putting a thirty-five
+     * character hint under that either runs it into the wax at 45% or shrinks
+     * it until it is texture rather than writing, and in her hand at 154px tall
+     * it was 9px of script face. That is the screenshot: a hint that is
+     * technically rendered and cannot be read by anybody.
+     *
+     * So it moves to the band the object has actually got spare: below the
+     * twine's sag (which bottoms out around 65%) and across the bottom flap,
+     * which is one unbroken plane all the way to the bottom edge. That band is
+     * full width, so the hint can be set nearly twice as wide and half again as
+     * large and still finish well clear of the paper's edge.
+     *
+     * It is ALSO where a person would write it. The situation line is an
+     * instruction to the reader and it goes at the top like a salutation; the
+     * hint is a note about the fastening, and it belongs down beside the
+     * fastening rather than tucked under a sentence it has nothing to do with.
+     *
+     * These four are spent identically by Envelope.module.css and
+     * OpeningSequence.module.css. The hint is one piece of writing on one
+     * envelope, and it is in the same place on the wall as it is in her hand.
+     * ---------------------------------------------------------------- */
+
+    /* Clear of the twine's lowest sag, and above the bottom edge. */
+    '--env-hint-top': `${t1(seed, 80, 66, 71)}%`,
+    '--env-hint-left': `${t1(seed, 81, 9, 15)}%`,
+    /*
+     * WIDE, WHERE THE SITUATION LINE IS NARROW.
+     *
+     * --env-ink-width is held to 34-40% by the reading glass: the lens shows
+     * slightly under half the envelope at a time, so a wider block cannot be
+     * read end to end on the wall without panning.
+     *
+     * This one is deliberately allowed past that, to a little over half. The
+     * glass still very nearly covers it, and the trade is the right way round —
+     * the hint's job is at the clasp, in her hand, where the whole envelope is
+     * in front of her and the glass is not involved at all. A hint she can read
+     * on the wall but not while she is spelling the word out is a hint that is
+     * legible at precisely the moment she does not need it.
+     */
+    '--env-hint-width': `${t1(seed, 82, 48, 55)}%`,
+    '--env-hint-angle': `${t1(seed, 83, -1.8, 1.8)}deg`,
   };
 }
 

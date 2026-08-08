@@ -1,11 +1,18 @@
-import type { CSSProperties, FormEvent, KeyboardEvent, PointerEvent } from 'react';
+import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PanInfo } from 'framer-motion';
-import { motion, useAnimationControls, useMotionValue, useTransform } from 'framer-motion';
+import {
+  AnimatePresence,
+  motion,
+  useAnimationControls,
+  useMotionValue,
+  useTransform,
+} from 'framer-motion';
 
 import type { WallEntry } from '../data/types';
 import { envelopeVars } from '../data/envelope';
 import type { OpeningPhase } from './LetterStage';
+import StampWheel from './StampWheel';
 import styles from './OpeningSequence.module.css';
 
 /**
@@ -56,6 +63,16 @@ const COMMIT = 0.4;
 /** A fast flick counts even if it was short. Pixels per second. */
 const FLICK = 460;
 
+/**
+ * How far the envelope comes up out of the slot, as a fraction of its long edge.
+ *
+ * Named rather than written twice, because the layout effect that places an
+ * already-lifted envelope has to reach the same answer as `rise` below without
+ * going through React state — see the note there. StampWheel.module.css solves
+ * for the same number in CSS to place its bed; if this changes, that changes.
+ */
+const RISE = 0.62;
+
 interface OpeningSequenceProps {
   entry: WallEntry;
   phase: OpeningPhase;
@@ -74,6 +91,20 @@ interface OpeningSequenceProps {
    * this component can accidentally report it.
    */
   onTryPassword: (password: string) => void;
+  /**
+   * True while an attempt is being derived and tried.
+   *
+   * NOT whether it worked, and the distinction is the whole of BRIEF §8.1. This
+   * goes true when the press makes contact and false when the browser has
+   * finished, and it does exactly that for a right word and a wrong one — the
+   * two are indistinguishable through this prop, which is why it is safe for a
+   * component forbidden to know the outcome to be given it.
+   *
+   * The stamp-wheel uses it to hold the press down for as long as the mechanism
+   * is actually turning over, rather than for a guessed number of milliseconds.
+   * See the note at the top of StampWheel.tsx.
+   */
+  working: boolean;
   onAdvance: () => void;
   onPutBack: () => void;
   /** Called when the envelope has finished going home and may be unmounted. */
@@ -87,13 +118,12 @@ export default function OpeningSequence({
   canDraw,
   prefersReduced,
   onTryPassword,
+  working,
   onAdvance,
   onPutBack,
   onGone,
 }: OpeningSequenceProps) {
   const envelopeRef = useRef<HTMLDivElement>(null);
-  /** What she has typed at the clasp so far. Never leaves this component. */
-  const [typed, setTyped] = useState('');
 
   /*
    * Every travel distance in this component is a fraction of the envelope's
@@ -128,8 +158,8 @@ export default function OpeningSequence({
    * while it is standing in the slot that long edge is the vertical one. The
    * rise is therefore taken from the width, not the height.
    */
-  const rise = size.width * 0.62;
-  const threadPull = size.width * 0.62;
+  const rise = size.width * RISE;
+  const threadPull = size.width * RISE;
   const flapPull = size.height * 0.34;
   const drawPull = size.height * 0.52;
 
@@ -174,9 +204,34 @@ export default function OpeningSequence({
    */
   const startedInHand = useRef(phase !== 'presenting' && phase !== 'lift');
   useLayoutEffect(() => {
-    if (!startedInHand.current || rise <= 0) return;
+    if (!startedInHand.current) return;
+
+    /*
+     * MEASURED OFF THE DOM, NOT OFF `rise`.
+     *
+     * `rise` is derived from the `size` STATE, and on the very first layout
+     * pass that state is still the placeholder this component mounts with —
+     * 300 by 214, which is nobody's envelope. The measuring effect above runs
+     * in the same pass and does call setSize, but a layout effect closes over
+     * the render it belongs to, so this one would still read the placeholder,
+     * consume its one-shot flag, and never get another chance.
+     *
+     * The result was a re-read letter hanging about fifty pixels too high for
+     * the rest of its life on screen. That was survivable while the clasp step
+     * was a floating text box and became obvious the moment there was a machine
+     * for the envelope to sit ON: the paper hovered above the bed and the press
+     * came down through the top of it.
+     *
+     * The element itself is already laid out by the time a layout effect runs,
+     * so asking it is both correct and available a pass earlier than the state
+     * is. Guarded on a real width, because a display:none ancestor would report
+     * zero and pin the envelope to the bottom of the slot.
+     */
+    const element = envelopeRef.current;
+    if (element === null || element.offsetWidth === 0) return;
+
     startedInHand.current = false;
-    envY.set(-rise);
+    envY.set(-(element.offsetWidth * RISE));
   }, [rise, envY]);
 
   /* --- the three handles, each reading its own travel ------------------- */
@@ -358,23 +413,32 @@ export default function OpeningSequence({
     [],
   );
 
-  /*
-   * She presses the clasp.
+  /* ------------------------------------------------------------------
+   * SHE BRINGS IT DOWN TO THE MACHINE.
    *
-   * The field is NOT cleared afterwards, and that is a decision rather than an
-   * omission. Clearing it would be the interface telling her she was wrong —
-   * the one thing BRIEF §8.1 forbids — and would also make trying "sunflower"
-   * after "sunflowers" mean retyping the whole word. If the word was right the
-   * stage moves on and the field goes with it; if it was not, what she typed is
-   * still sitting there, exactly as it would be on a real dial she had set.
+   * The wheels are on the counter, not on the envelope, so the clasp step is
+   * not something that happens TO the letter in mid-air — she lowers it onto
+   * the press. That is the whole staging: the machine rises out of the counter,
+   * the envelope comes down to meet it, and the two are in contact for as long
+   * as the clasp is shut. Nothing appears over the wall and nothing floats.
+   *
+   * The drop is written onto the hand wrapper rather than onto the envelope,
+   * and the long note in OpeningSequence.module.css says why: the envelope's
+   * own `y` is the gesture, its rotation is derived from that same value, and
+   * adding a resting position to it would turn the envelope back onto its edge.
+   *
+   * A share of the envelope's own height, like every other distance in this
+   * file, so it is the same move on a 4.7" screen as on a 6.7" one. The machine
+   * solves for the identical number in CSS — see --bed-drop over there. The two
+   * have to agree or the paper hovers above the bed.
    */
-  const pressClasp = useCallback(
-    (event: FormEvent) => {
-      event.preventDefault();
-      onTryPassword(typed);
-    },
-    [onTryPassword, typed],
-  );
+  const bedDrop = size.height * 0.3;
+
+  /*
+   * It goes down when the machine is there to receive it, and comes back up if
+   * she puts the letter away. Every other phase leaves it in her hand.
+   */
+  const atMachine = phase === 'clasp' && !leaving;
 
   const dragEnabled = !leaving && phase !== 'presenting';
 
@@ -389,261 +453,316 @@ export default function OpeningSequence({
 
   return (
     <motion.div
-      ref={envelopeRef}
-      className={styles.envelope}
+      className={styles.hand}
       /*
-       * The cast covers the custom properties only. `y` and `rotate` are
-       * MotionValues and belong to Framer's own style type, so they are added
-       * after the cast rather than inside it — casting the whole object to
-       * CSSProperties would be claiming a MotionValue is a CSS rotation.
+       * The envelope's seeded variables live on the WRAPPER, not on the
+       * envelope, and that move is what lets the machine be built correctly.
+       *
+       * The stamp-wheel is a sibling in here and has to size its bed and its
+       * uprights against the envelope it is holding — which means it needs
+       * --env-width, this envelope's own seeded size. Declared on the envelope
+       * those variables would be invisible to it, and the machine would be
+       * built for an average envelope and meet the real one somewhere near.
        */
-      style={{
-        ...(envelopeVars(entry.seed) as CSSProperties),
-        y: envY,
-        rotate: envRotate,
-      }}
-      animate={envelope}
-      exit={{ y: 0, opacity: 0, transition: settle }}
-      drag={dragEnabled ? 'y' : false}
-      dragConstraints={{ top: -rise, bottom: 0 }}
-      dragElastic={0.08}
-      dragMomentum={false}
-      onDragEnd={onEnvelopeDragEnd}
+      style={envelopeVars(entry.seed) as CSSProperties}
     >
-      {/* The dark opening along the top edge, seen once the flap is up. */}
-      <span className={styles.mouth} aria-hidden="true" />
-
       {/* ----------------------------------------------------------------
-        THE PAGE, STILL INSIDE.
+        WHAT SHE IS HOLDING — and only that.
 
-        Sits behind the front panel so it reads as tucked in, and rises up
-        through the envelope's mouth as she pulls. It is only a suggestion of
-        a page — a few ruled lines and no words. The writing does not exist
-        until the letter is open (BRIEF §10.8: "only then does the writing
-        appear"), and a page with legible text on it while still inside the
-        envelope would give away the ending.
+        The drop onto the bed lives on this layer rather than on the hand
+        itself, and the difference is not tidiness. The machine is a sibling
+        inside the hand: it is standing on the counter and it does not move when
+        she lowers a letter onto it. Putting the drop one level higher took the
+        press and the wheels down with the envelope, which left the wheels
+        hanging twenty pixels below the bottom of the screen and the press
+        buried in the paper it was supposed to be coming down onto.
+
+        So the hand carries the shared variables and nothing else, this layer
+        carries the movement, and the machine stays where the counter is.
       ---------------------------------------------------------------- */}
-      <motion.span className={styles.pageInside} style={{ y: pageRise }} aria-hidden="true">
-        <span className={styles.pageRule} />
-        <span className={styles.pageRule} />
-        <span className={styles.pageRule} />
-      </motion.span>
-
-      {/* ----------------------------------------------------------------
-        THE BACK OF THE ENVELOPE, in the order a person folds it: the back
-        panel, then the two side flaps in, then the bottom flap up over them.
-        The diagonal creases where those meet are what make the shape read as
-        an envelope rather than as a rectangle with a triangle on it.
-
-        All four are cut with clip-paths from the data layer, so the wall
-        envelope is folded to the identical pattern.
-      ---------------------------------------------------------------- */}
-      <span className={styles.panel} aria-hidden="true" />
-      <span className={`${styles.fold} ${styles.sideLeft}`} aria-hidden="true" />
-      <span className={`${styles.fold} ${styles.sideRight}`} aria-hidden="true" />
-      <span className={`${styles.fold} ${styles.bottomFlap}`} aria-hidden="true" />
-
-      {/* ----------------------------------------------------------------
-        THE TOP FLAP, and the wax riding on it.
-
-        The wax is a sibling of the clipped triangle rather than a child,
-        because the seal sits *on* the point of the flap and hangs over its
-        edge — inside the clip path it would be sliced in half by the paper
-        it is supposed to be stuck to.
-      ---------------------------------------------------------------- */}
-      <motion.span
-        className={`${styles.flap} ${phase === 'draw' ? styles.flapBehind : ''}`}
-        style={{ rotateX: flapAngle }}
-        aria-hidden="true"
+      <motion.div
+        className={styles.held}
+        /* Down onto the bed, and back up if she takes it away again. */
+        animate={{ y: atMachine ? bedDrop : 0 }}
+        transition={
+          prefersReduced ? { duration: 0 } : { duration: 0.66, ease: [0.22, 0.61, 0.36, 1] }
+        }
       >
-        <span className={styles.flapPaper} />
-        <span className={`${styles.wax} ${styles.waxRight} ${cracked ? styles.cracked : ''}`} />
-      </motion.span>
+        <motion.div
+          ref={envelopeRef}
+          className={styles.envelope}
+          /*
+           * `y` and `rotate` are MotionValues and belong to Framer's own style
+           * type. Nothing else is set here any more — the custom properties moved
+           * up to the wrapper above, which is why the cast that used to be on
+           * this object is gone with them.
+           */
+          style={{ y: envY, rotate: envRotate }}
+          animate={envelope}
+          exit={{ y: 0, opacity: 0, transition: settle }}
+          drag={dragEnabled ? 'y' : false}
+          dragConstraints={{ top: -rise, bottom: 0 }}
+          dragElastic={0.08}
+          dragMomentum={false}
+          onDragEnd={onEnvelopeDragEnd}
+        >
+          {/* The dark opening along the top edge, seen once the flap is up. */}
+          <span className={styles.mouth} aria-hidden="true" />
 
-      {/* The half of the seal that stayed stuck to the body. */}
-      <span
-        className={`${styles.wax} ${styles.waxLeft} ${cracked ? styles.cracked : ''}`}
-        aria-hidden="true"
-      />
+          {/* ----------------------------------------------------------------
+            THE PAGE, STILL INSIDE.
 
-      {/* The fibre in the paper, tinting every plane at once. */}
-      <span className={styles.fibre} aria-hidden="true" />
+            Sits behind the front panel so it reads as tucked in, and rises up
+            through the envelope's mouth as she pulls. It is only a suggestion of
+            a page — a few ruled lines and no words. The writing does not exist
+            until the letter is open (BRIEF §10.8: "only then does the writing
+            appear"), and a page with legible text on it while still inside the
+            envelope would give away the ending.
+          ---------------------------------------------------------------- */}
+          <motion.span className={styles.pageInside} style={{ y: pageRise }} aria-hidden="true">
+            <span className={styles.pageRule} />
+            <span className={styles.pageRule} />
+            <span className={styles.pageRule} />
+          </motion.span>
 
-      {/* ----------------------------------------------------------------
-        WHAT IS WRITTEN ON THE FRONT — Heart Letters only (BRIEF §5.2).
+          {/* ----------------------------------------------------------------
+            THE BACK OF THE ENVELOPE, in the order a person folds it: the back
+            panel, then the two side flaps in, then the bottom flap up over them.
+            The diagonal creases where those meet are what make the shape read as
+            an envelope rather than as a rectangle with a triangle on it.
 
-        The same words, in the same ink, in the same place on the same paper as
-        the envelope she reached for. src/data/envelope.ts is emphatic about
-        why: if anything about the object changes between the wall and her hand,
-        the illusion that she picked up a physical thing dies in the first half
-        second — and a line of handwriting appearing or disappearing is not a
-        subtle difference.
+            All four are cut with clip-paths from the data layer, so the wall
+            envelope is folded to the identical pattern.
+          ---------------------------------------------------------------- */}
+          <span className={styles.panel} aria-hidden="true" />
+          <span className={`${styles.fold} ${styles.sideLeft}`} aria-hidden="true" />
+          <span className={`${styles.fold} ${styles.sideRight}`} aria-hidden="true" />
+          <span className={`${styles.fold} ${styles.bottomFlap}`} aria-hidden="true" />
 
-        Shown only while the envelope is still tied, which is the same gate the
-        twine uses. Once the flap starts to lift, the paper this is written on
-        is swinging up and away, and ink that stayed behind on the body would be
-        ink floating off the thing it was written on.
-      ---------------------------------------------------------------- */}
-      {tied && entry.label !== undefined && (
-        <span className={styles.ink} aria-hidden="true">
-          {entry.label}
-        </span>
-      )}
+          {/* ----------------------------------------------------------------
+            THE TOP FLAP, and the wax riding on it.
 
-      {/* ----------------------------------------------------------------
-        AND THE HINT, on the same paper, in the same ink.
-
-        The hint is not a prompt attached to the input below — it is a line
-        written on the envelope, which is what BRIEF §8.1 says it is, and it is
-        already on this envelope out on the wall where she read it with the
-        glass. It has to still be here in her hand for the same reason the
-        situation line does: the object may not change between the shelf and
-        her hands, or it stops being an object.
-      ---------------------------------------------------------------- */}
-      {tied && entry.hint !== undefined && (
-        <span className={`${styles.ink} ${styles.hint}`} aria-hidden="true">
-          {entry.hint}
-        </span>
-      )}
-
-      {/* ----------------------------------------------------------------
-        THE TWINE — wound round the envelope, knot resting on the front.
-
-        The band and the knot are siblings rather than nested, and that is
-        load-bearing. The band lives inside a clip the width of the envelope so
-        it is cut off exactly where it turns the corner, which is what makes it
-        read as going around the object. The knot must NOT be clipped: it is
-        the handle, and she drags it out past that same edge.
-      ---------------------------------------------------------------- */}
-      {tied && (
-        <>
+            The wax is a sibling of the clipped triangle rather than a child,
+            because the seal sits *on* the point of the flap and hangs over its
+            edge — inside the clip path it would be sliced in half by the paper
+            it is supposed to be stuck to.
+          ---------------------------------------------------------------- */}
           <motion.span
-            className={styles.twineClip}
-            style={{ opacity: threadFade }}
+            className={`${styles.flap} ${phase === 'draw' ? styles.flapBehind : ''}`}
+            style={{ rotateX: flapAngle }}
             aria-hidden="true"
           >
-            <motion.span className={styles.twineBand} style={{ scaleX: threadScale }} />
+            <span className={styles.flapPaper} />
+            <span className={`${styles.wax} ${styles.waxRight} ${cracked ? styles.cracked : ''}`} />
           </motion.span>
 
-          <motion.span
-            className={styles.threadEnd}
-            style={{ x: threadX }}
-            drag={phase === 'thread' && !leaving ? 'x' : false}
-            dragConstraints={{ left: 0, right: threadPull }}
-            dragElastic={0.05}
-            dragMomentum={false}
-            animate={threadControls}
-            onPointerDown={stopBubble}
-            onDragEnd={onThreadDragEnd}
-            role="button"
-            tabIndex={phase === 'thread' ? 0 : -1}
-            aria-label="Pull the thread"
-            onKeyDown={(event) => onHandleKey(event, finishThread)}
-          >
-            <span className={styles.threadKnot} aria-hidden="true" />
-          </motion.span>
-        </>
-      )}
-
-      {/* ----------------------------------------------------------------
-        THE BRASS CLASP — PLACEHOLDER (BRIEF §8.1, §11.4).
-
-        >>> Everything visible here is temporary and none of it is designed. <<<
-
-        The brief asks for a stamp-wheel: a small brass device with five or six
-        rotating letter wheels, which she turns to spell the word and then
-        presses down like cancelling a postage stamp. It is one object with the
-        clasp, and the two are designed together in the session that builds it.
-
-        What is here instead is a text box and a button, because the plumbing
-        underneath — deriving the key, attempting the decrypt, and the silence
-        when it fails — is what this session is for, and it has to be testable
-        before there is a wheel to test it with. It will be deleted wholesale.
-
-        WHAT IS NOT PLACEHOLDER, AND MUST SURVIVE THE REPLACEMENT:
-
-          · there is no error text anywhere in this block, and no element that
-            could hold one. A wrong word leaves the phase unchanged and nothing
-            re-renders. See the effect in LetterStage.tsx.
-          · there is no attempt counter, no disabling, no throttle. She can
-            press it forever.
-          · the clasp does not prevent putting the envelope back. The envelope
-            underneath is still draggable and downward still means the same
-            thing it means at every other step.
-          · the hint is NOT rendered here. It is ink on the envelope, above,
-            where it also is on the wall — not a caption belonging to a form.
-
-        The field is `type="text"`, not `type="password"`. Nothing is being
-        protected from a shoulder-surfer in her own bedroom, and a row of dots
-        would be a browser's idea of a secret rather than a word she is
-        spelling out on a dial. It also lets autocomplete stay off honestly.
-      ---------------------------------------------------------------- */}
-      {phase === 'clasp' && (
-        <form className={styles.clasp} onSubmit={pressClasp} onPointerDown={stopBubble}>
-          <input
-            className={styles.claspField}
-            type="text"
-            value={typed}
-            onChange={(event) => setTyped(event.target.value)}
-            /* Her phone will capitalise this anyway; the key is derived from
-             * the normalised word, so it genuinely does not matter. See
-             * normalisePassword in src/data/password.ts. */
-            autoCapitalize="none"
-            autoCorrect="off"
-            spellCheck={false}
-            autoComplete="off"
-            aria-label="The word that releases the clasp"
+          {/* The half of the seal that stayed stuck to the body. */}
+          <span
+            className={`${styles.wax} ${styles.waxLeft} ${cracked ? styles.cracked : ''}`}
+            aria-hidden="true"
           />
-          <button className={styles.claspPress} type="submit">
-            Press
-          </button>
-        </form>
-      )}
+
+          {/* The fibre in the paper, tinting every plane at once. */}
+          <span className={styles.fibre} aria-hidden="true" />
+
+          {/* ----------------------------------------------------------------
+            WHAT IS WRITTEN ON THE FRONT — Heart Letters only (BRIEF §5.2).
+
+            The same words, in the same ink, in the same place on the same paper as
+            the envelope she reached for. src/data/envelope.ts is emphatic about
+            why: if anything about the object changes between the wall and her hand,
+            the illusion that she picked up a physical thing dies in the first half
+            second — and a line of handwriting appearing or disappearing is not a
+            subtle difference.
+
+            Shown only while the envelope is still tied, which is the same gate the
+            twine uses. Once the flap starts to lift, the paper this is written on
+            is swinging up and away, and ink that stayed behind on the body would be
+            ink floating off the thing it was written on.
+          ---------------------------------------------------------------- */}
+          {tied && entry.label !== undefined && (
+            <span className={styles.ink} aria-hidden="true">
+              {entry.label}
+            </span>
+          )}
+
+          {/* ----------------------------------------------------------------
+            AND THE HINT, on the same paper, in the same ink.
+
+            The hint is not a prompt attached to the input below — it is a line
+            written on the envelope, which is what BRIEF §8.1 says it is, and it is
+            already on this envelope out on the wall where she read it with the
+            glass. It has to still be here in her hand for the same reason the
+            situation line does: the object may not change between the shelf and
+            her hands, or it stops being an object.
+          ---------------------------------------------------------------- */}
+          {tied && entry.hint !== undefined && (
+            <span className={`${styles.ink} ${styles.hint}`} aria-hidden="true">
+              {entry.hint}
+            </span>
+          )}
+
+          {/* ----------------------------------------------------------------
+            THE TWINE — wound round the envelope, knot resting on the front.
+
+            The band and the knot are siblings rather than nested, and that is
+            load-bearing. The band lives inside a clip the width of the envelope so
+            it is cut off exactly where it turns the corner, which is what makes it
+            read as going around the object. The knot must NOT be clipped: it is
+            the handle, and she drags it out past that same edge.
+          ---------------------------------------------------------------- */}
+          {tied && (
+            <>
+              <motion.span
+                className={styles.twineClip}
+                style={{ opacity: threadFade }}
+                aria-hidden="true"
+              >
+                <motion.span className={styles.twineBand} style={{ scaleX: threadScale }} />
+              </motion.span>
+
+              <motion.span
+                className={styles.threadEnd}
+                style={{ x: threadX }}
+                drag={phase === 'thread' && !leaving ? 'x' : false}
+                dragConstraints={{ left: 0, right: threadPull }}
+                dragElastic={0.05}
+                dragMomentum={false}
+                animate={threadControls}
+                onPointerDown={stopBubble}
+                onDragEnd={onThreadDragEnd}
+                role="button"
+                tabIndex={phase === 'thread' ? 0 : -1}
+                aria-label="Pull the thread"
+                onKeyDown={(event) => onHandleKey(event, finishThread)}
+              >
+                <span className={styles.threadKnot} aria-hidden="true" />
+              </motion.span>
+            </>
+          )}
+
+          {/* ----------------------------------------------------------------
+            THE BRASS CLASP (BRIEF §8.1, §11.4).
+
+            The text box and the browser button that used to be here are gone. The
+            word is not typed onto the envelope any more; it is spelled out on the
+            machine below, which is where a post office would keep its wheels.
+
+            What is left is the fastening itself: a small stamped brass fitting
+            astride the flap's left-hand crease, the same object at the same seeded
+            position and angle as the one she could see from across the room. It is
+            drawn from the shared --env-clasp-* variables exactly as the wax and the
+            twine are, so the envelope she picked up is the envelope she is holding.
+
+            WHAT THE PLACEHOLDER ASKED TO HAVE SURVIVE IT, AND DID:
+
+              · there is no error text anywhere in this component, and no element
+                that could hold one. A wrong word leaves the phase unchanged, and
+                what she sees is the press lifting off again. See LetterStage.tsx.
+              · there is no attempt counter, no disabling, no throttle. She can
+                press it forever, and nothing gets worse.
+              · the clasp does not prevent putting the envelope back. The envelope
+                is still draggable underneath the machine and downward still means
+                the same thing it means at every other step.
+              · the hint is NOT rendered down here. It is ink on the envelope,
+                above, where it also is on the wall.
+
+            Gated on `tied` with the twine and the writing, because all three are
+            fastenings on a closed envelope. Once the flap lifts, the clasp has
+            nothing left to hold.
+          ---------------------------------------------------------------- */}
+          {tied && entry.protected === true && (
+            <span
+              className={`${styles.clasp} ${phase !== 'clasp' ? styles.claspOpen : ''}`}
+              aria-hidden="true"
+            >
+              <span className={styles.claspTongue} />
+            </span>
+          )}
+
+          {/* ----------------------------------------------------------------
+            The invisible handles for the flap and the page.
+
+            Both are separate elements from the thing they move, because a drag
+            writes `y` onto the element it is attached to — and what these two
+            gestures need is a *rotation* and a rise on something else. Reading a
+            handle's travel and mapping it onto the paper keeps both continuous
+            under her finger, which snapping between states would not.
+          ---------------------------------------------------------------- */}
+          {phase === 'flap' && (
+            <motion.span
+              className={styles.flapHandle}
+              style={{ y: flapY }}
+              drag={leaving ? false : 'y'}
+              dragConstraints={{ top: -flapPull, bottom: 0 }}
+              dragElastic={0.06}
+              dragMomentum={false}
+              animate={flapControls}
+              onPointerDown={stopBubble}
+              onDragEnd={onFlapDragEnd}
+              role="button"
+              tabIndex={0}
+              aria-label="Lift the flap"
+              onKeyDown={(event) => onHandleKey(event, finishFlap)}
+            />
+          )}
+
+          {phase === 'draw' && (
+            <motion.span
+              className={styles.drawHandle}
+              style={{ y: drawY }}
+              drag={leaving ? false : 'y'}
+              dragConstraints={{ top: -drawPull, bottom: 0 }}
+              dragElastic={0.06}
+              dragMomentum={false}
+              animate={drawControls}
+              onPointerDown={stopBubble}
+              onDragEnd={onDrawDragEnd}
+              role="button"
+              tabIndex={0}
+              aria-label="Draw the letter out"
+              onKeyDown={(event) => onHandleKey(event, finishDraw)}
+            />
+          )}
+        </motion.div>
+      </motion.div>
 
       {/* ----------------------------------------------------------------
-        The invisible handles for the flap and the page.
+        THE MACHINE ON THE COUNTER.
 
-        Both are separate elements from the thing they move, because a drag
-        writes `y` onto the element it is attached to — and what these two
-        gestures need is a *rotation* and a rise on something else. Reading a
-        handle's travel and mapping it onto the paper keeps both continuous
-        under her finger, which snapping between states would not.
+        A sibling of the envelope rather than something drawn on it, which is
+        the entire staging decision: the wheels belong to the post office, not
+        to the letter. It rises out of the counter as the envelope comes down to
+        meet it, they are in contact for as long as the clasp is shut, and it
+        goes back down when it is done. Nothing appears over the wall, nothing
+        floats, and there is no surface here that a scrim could sit on.
+
+        Wrapped in its own AnimatePresence so the withdrawal is a movement
+        rather than a disappearance. When the word is right the phase advances
+        the instant the letter decrypts — very possibly while the press is still
+        biting down — and what she gets is the clasp giving way and the machine
+        lowering away underneath it, which is the picture this step is for.
+
+        The fallback of six is for a wall.json cached on her phone from before
+        this field existed. Six is the longest a password is allowed to be
+        (BRIEF §8.1), so the machine is built with a wheel she does not need
+        rather than one short of the word — the second of those cannot be
+        spelled at all, and this failure has to degrade to an envelope that
+        stays shut rather than one that cannot be tried.
       ---------------------------------------------------------------- */}
-      {phase === 'flap' && (
-        <motion.span
-          className={styles.flapHandle}
-          style={{ y: flapY }}
-          drag={leaving ? false : 'y'}
-          dragConstraints={{ top: -flapPull, bottom: 0 }}
-          dragElastic={0.06}
-          dragMomentum={false}
-          animate={flapControls}
-          onPointerDown={stopBubble}
-          onDragEnd={onFlapDragEnd}
-          role="button"
-          tabIndex={0}
-          aria-label="Lift the flap"
-          onKeyDown={(event) => onHandleKey(event, finishFlap)}
-        />
-      )}
-
-      {phase === 'draw' && (
-        <motion.span
-          className={styles.drawHandle}
-          style={{ y: drawY }}
-          drag={leaving ? false : 'y'}
-          dragConstraints={{ top: -drawPull, bottom: 0 }}
-          dragElastic={0.06}
-          dragMomentum={false}
-          animate={drawControls}
-          onPointerDown={stopBubble}
-          onDragEnd={onDrawDragEnd}
-          role="button"
-          tabIndex={0}
-          aria-label="Draw the letter out"
-          onKeyDown={(event) => onHandleKey(event, finishDraw)}
-        />
-      )}
+      <AnimatePresence>
+        {phase === 'clasp' && entry.protected === true && (
+          <StampWheel
+            key="stamp-wheel"
+            wheels={entry.wheels ?? 6}
+            working={working}
+            leaving={leaving}
+            prefersReduced={prefersReduced}
+            envHeight={size.height}
+            onPress={onTryPassword}
+          />
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }

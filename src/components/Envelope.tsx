@@ -66,10 +66,17 @@ interface EnvelopeProps {
    * badge: she can see it from across the room, long before she is close enough
    * to read anything.
    *
-   * WHAT IS HERE IS A PLACEHOLDER and is meant to be replaced. It marks the
-   * envelope so the two kinds are distinguishable and so the rest of the
-   * plumbing has something to hang on; the real clasp — the one that releases
-   * when the stamp-wheel comes down — is designed alongside the wheel.
+   * It is drawn from the shared --env-clasp-* variables, like the wax and the
+   * twine, so this is the same fitting at the same seeded place and angle as
+   * the one on the envelope she ends up holding — and its position is solved
+   * from the flap's own crease rather than seeded loose, so it is genuinely
+   * threaded through the flap on every fold pattern. See src/data/envelope.ts.
+   *
+   * At this size it is about three pixels and there is no shape to see. What it
+   * has to be out here is a TELL, not a legible fitting: brass is the only
+   * metal on a wall of paper, ink, twine and wax, so three pixels of it carries
+   * §8.1's "she can see the clasp from across the room" on colour alone. The
+   * structure arrives at hand size. See the note in Envelope.module.css.
    */
   clasped?: boolean;
   /**

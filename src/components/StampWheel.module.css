@@ -1,0 +1,450 @@
+/*
+ * THE STAMP-WHEEL — a brass machine standing on the counter.
+ *
+ * It is built from the same four materials as everything else in this room:
+ * cast brass, worn brass, dark recess, and the lamp hitting the top edge of
+ * things. No gradient anywhere; every curve is stacked shadow, exactly as in
+ * tokens.css §4 and on the bell in Counter.module.css, which this is the same
+ * kind of object as.
+ *
+ * ---------------------------------------------------------------------------
+ * WHERE IT STANDS, AND WHY THAT IS ARITHMETIC RATHER THAN TASTE.
+ *
+ * The envelope is already somewhere when the clasp step begins: lifted out of
+ * the slot, turned upright, hanging in her hand. The machine has to arrive UNDER
+ * it and touch it — the bed has to meet the envelope's lower edge, and the press
+ * has to clear its upper one — and neither of those can be a guessed pixel
+ * count, because the envelope's size is seeded per letter and its position is
+ * derived from the stage's own vw-based measurements.
+ *
+ * So this file solves for it. Every offset below is built out of the same
+ * variables the envelope is built from, which OpeningSequence puts on the hand
+ * wrapper for exactly this purpose:
+ *
+ *   --env-w            the stage's long edge for a held object
+ *   --env-width        this envelope's seeded size, as a fraction of that
+ *   --env-slot-bottom  where the envelope's box sits while it is in the slot
+ *
+ * From those three, --bed-top below is where the envelope's lower edge actually
+ * is once it has been lifted and lowered onto the machine, on any screen, for
+ * any letter. The 0.62 and the 0.3 are the only numbers here that are chosen
+ * rather than derived, and both are stated once in OpeningSequence.tsx — the
+ * lift's travel and the drop onto the bed. If either changes there, it changes
+ * here, and this file is wrong until it does.
+ *
+ * ---------------------------------------------------------------------------
+ * IT IS NOT AN OVERLAY.
+ *
+ * There is no backdrop, no card, no panel and no scrim in this file. The machine
+ * is a shape standing on the bottom edge of the frame with the dark room
+ * visible above and around it, the same way the counter and the pigeonhole are.
+ * It rises into place out of the counter rather than fading in over the wall,
+ * because a thing that fades in is a dialog and a thing that is lifted into
+ * place is a thing.
+ */
+
+.machine {
+  position: absolute;
+  inset: 0;
+  z-index: 3;
+
+  /* The frame is scenery; the wheels and the press take their own input. */
+  pointer-events: none;
+
+  /* ------------------------------------------------------------------
+   * The envelope it is holding, measured out of the shared variables.
+   * ---------------------------------------------------------------- */
+
+  /* The envelope's own two edges, at hand size. */
+  --hand-w: calc(var(--env-w) * var(--env-width));
+  --hand-h: calc(var(--hand-w) / 1.4);
+
+  /* How far she pulled it up out of the slot — `rise` in OpeningSequence.tsx. */
+  --hand-rise: calc(var(--hand-w) * 0.62);
+
+  /* Where its lower edge hangs once it is out and turned upright. */
+  --hand-bottom: calc(var(--env-slot-bottom) + var(--hand-rise));
+
+  /* And how far it comes back down to rest on the bed — `bedDrop` there. */
+  --bed-drop: calc(var(--hand-h) * 0.3);
+
+  /* So: the height of the machine's working surface. */
+  --bed-top: calc(var(--hand-bottom) - var(--bed-drop));
+
+  /*
+   * The body's width. Wider than the envelope on purpose — a press has to have
+   * its uprights outside the thing it is pressing — and capped so it never
+   * becomes a slab across a large screen.
+   */
+  --machine-w: min(93vw, 358px);
+}
+
+/* ---------------------------------------------------------------------
+ * THE BODY — the cast base standing on the counter, carrying the wheels.
+ *
+ * It fills everything below the bed. That is not a fixed height: on a small
+ * phone --bed-top resolves to about 100px and on a large one to about 115px,
+ * and the wheels are centred in whatever it comes to.
+ * ------------------------------------------------------------------- */
+
+.body {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: var(--machine-w);
+  height: var(--bed-top);
+  margin-left: calc(var(--machine-w) / -2);
+
+  /*
+   * DARK BRASS, AND THE SIZE OF THE THING IS WHY.
+   *
+   * This started at --brass-700 with a bright hairline, which is what the bell
+   * and the kick plate use, and at their size that is right. Here it produced a
+   * 358 by 106 slab that was comfortably the brightest object in the frame —
+   * brighter than the lamp's own pool on the counter, brighter than the paper.
+   * tokens.css §1 states the rule it broke: nothing may out-glow the bulb, or
+   * the room stops reading as a lit room and starts reading as a lightbox.
+   *
+   * A small brass fitting catches the light all over. A large brass casting
+   * mostly does not — it is lit along the edges that face the lamp and is in
+   * its own shadow everywhere else, which is the whole reason a big metal
+   * object looks heavy. So the field is --brass-800 and every bright value
+   * below is an EDGE.
+   */
+  background-color: var(--brass-800);
+
+  box-shadow:
+    /* the lamp on the top edge of the casting, and nowhere else on the face */
+    inset 0 1px 0 rgba(212, 177, 99, 0.55),
+    inset 0 2px 5px rgba(8, 4, 1, 0.5),
+    inset 0 -4px 8px rgba(8, 4, 1, 0.85),
+    /* the body turning away from a lamp that is directly overhead */
+    inset 84px 0 70px -46px rgba(8, 4, 1, 0.85),
+    inset -84px 0 70px -46px rgba(8, 4, 1, 0.85),
+    0 -8px 22px rgba(8, 4, 1, 0.7);
+}
+
+/* The cast texture. The same grain the wooden counter uses, very faint —
+ * enough that a large flat brass face is not a filled rectangle. */
+.body::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('../assets/grain-wood.svg');
+  background-size: 140% 200%;
+  opacity: 0.12;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------
+ * THE WHEELS.
+ *
+ * A row across the front of the body, at the very bottom of the screen, which
+ * is where a thumb is. Six of them have to fit across 390px and still be worth
+ * putting a finger on: at 11.4vw that is a 44px wheel with a 5px gap, and 44px
+ * is the width Apple has been telling people to make a target since 2010.
+ *
+ * The clamp matters at both ends. Below about 38px the letter stops being
+ * comfortably readable through the slot; above about 54px five wheels start to
+ * look like a row of tiles rather than a spindle of drums.
+ * ------------------------------------------------------------------- */
+
+.wheels {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  top: 0;
+  transform: translateX(-50%);
+
+  display: flex;
+  align-items: center;
+  gap: 5px;
+
+  /* The row is the machine's one interactive surface. */
+  pointer-events: auto;
+}
+
+.wheel {
+  position: relative;
+  width: clamp(38px, 11.4vw, 54px);
+  /*
+   * The window, and the reason the neighbours read as neighbours: it is 58px
+   * against a 27px letter pitch, so the letter in the slot is whole and rather
+   * less than half of each neighbour survives the frame. At the 22px pitch this
+   * started on, three whole letters fitted and the wheel read as a stack of
+   * three tiles rather than as a hole cut in a machine.
+   */
+  height: 58px;
+
+  /* A drag on brass must not also scroll or drag anything underneath it. */
+  touch-action: none;
+  cursor: grab;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.wheel:active {
+  cursor: grabbing;
+}
+
+/*
+ * The focus ring, in brass, because the browser's is blue and this room has no
+ * blue in it. On the outside of the frame so it never sits over the letter.
+ */
+.wheel:focus-visible {
+  outline: var(--border-thin) solid var(--brass-200);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------------------------------------------------------------------
+ * THE DRUM — the barrel of brass turning behind a slot cut in the body.
+ * ------------------------------------------------------------------- */
+
+.drum {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+
+  /* The metal of the wheel itself, seen through the cut-out. */
+  background-color: var(--brass-500);
+  border-radius: var(--radius-sm);
+
+  /*
+   * WHAT MAKES IT A CYLINDER RATHER THAN A LIST.
+   *
+   * A drum is only lit across the middle of its face; above and below that the
+   * surface is curving away from the lamp and falls off fast. These two heavy
+   * inset shadows are that falloff, and they are doing three jobs at once —
+   * they round the barrel, they are why the neighbouring letters read as
+   * "partly visible" rather than merely smaller, and they hide the seam where
+   * the rendered strip of letters ends.
+   *
+   * The last two are the walls of the slot the drum sits in, and the outer
+   * shadow is the drum standing proud of the casting.
+   */
+  box-shadow:
+    inset 0 20px 14px -10px rgba(8, 4, 1, 0.96),
+    inset 0 -20px 14px -10px rgba(8, 4, 1, 0.96),
+    inset 0 8px 5px -4px rgba(8, 4, 1, 0.6),
+    inset 0 -8px 5px -4px rgba(8, 4, 1, 0.6),
+    inset 0 1px 0 rgba(8, 4, 1, 0.7),
+    inset 0 0 0 1px rgba(48, 34, 10, 0.55),
+    0 1px 0 rgba(232, 205, 139, 0.28);
+}
+
+.barrel {
+  position: absolute;
+  inset: 0;
+}
+
+.letter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  /* The letter pitch. MUST match CELL in StampWheel.tsx — see the note there. */
+  height: 27px;
+  line-height: 27px;
+
+  font-family: var(--font-plate);
+  font-size: 15px;
+  font-weight: var(--weight-bold);
+  letter-spacing: 0.04em;
+  text-align: center;
+
+  /*
+   * Engraved, not printed: the letter is a cut into the brass, so it is the
+   * dark of the cut with a hairline of lit metal on its lower lip where the
+   * tool came out. That highlight is the entire difference between "stamped
+   * into metal" and "text on a brown background".
+   */
+  color: var(--brass-800);
+  text-shadow: 0 1px 0 rgba(232, 205, 139, 0.45);
+
+  user-select: none;
+}
+
+/*
+ * The reading line — two marks scored into the frame either side of the window,
+ * at the height the set letter sits. A stamp-wheel has them because otherwise
+ * there is nothing saying which of the three letters you can see is the one it
+ * will print.
+ */
+.index {
+  position: absolute;
+  top: 50%;
+  left: 0;
+  right: 0;
+  height: 0;
+  margin-top: -1px;
+
+  border-top: 1px solid rgba(232, 205, 139, 0.16);
+  box-shadow: 0 1px 0 rgba(8, 4, 1, 0.4);
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------
+ * THE BED — the brass lip the envelope lies on.
+ *
+ * It laps over the envelope's lower edge by a few pixels rather than butting
+ * against it, which is what makes the paper read as resting IN a jaw instead of
+ * balanced on a line. Same trick as the pigeonhole's front lip.
+ * ------------------------------------------------------------------- */
+
+.bed {
+  position: absolute;
+  bottom: calc(var(--bed-top) - 7px);
+  left: 50%;
+  width: var(--machine-w);
+  height: 15px;
+  margin-left: calc(var(--machine-w) / -2);
+  z-index: 2;
+
+  background-color: var(--brass-700);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  box-shadow:
+    /* only the worn top lip is bright — this is the edge hands touch */
+    inset 0 1px 0 rgba(212, 177, 99, 0.6),
+    inset 0 -3px 6px rgba(8, 4, 1, 0.8),
+    inset 90px 0 60px -44px rgba(8, 4, 1, 0.8),
+    inset -90px 0 60px -44px rgba(8, 4, 1, 0.8),
+    0 -3px 8px rgba(8, 4, 1, 0.55);
+}
+
+/* ---------------------------------------------------------------------
+ * THE UPRIGHTS — the two posts the press slides on.
+ *
+ * They run from the bed up past the envelope to the crosshead, outside the
+ * paper on both sides, and they are what make the thing read as a PRESS: a head
+ * that came down out of nowhere is a stamp being waved at an envelope, and a
+ * head running in guides is a machine.
+ * ------------------------------------------------------------------- */
+
+.post {
+  position: absolute;
+  bottom: var(--bed-top);
+  width: 9px;
+  height: calc(var(--hand-h) + 18px);
+  z-index: 1;
+
+  background-color: var(--brass-800);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    /* a round bar: one lit line down the side facing the lamp, dark opposite */
+    inset 1px 0 0 rgba(212, 177, 99, 0.5),
+    inset -3px 0 4px rgba(8, 4, 1, 0.85),
+    0 0 6px rgba(8, 4, 1, 0.5);
+}
+
+.postLeft {
+  left: 50%;
+  margin-left: calc(var(--machine-w) / -2 + 13px);
+}
+
+.postRight {
+  left: 50%;
+  margin-left: calc(var(--machine-w) / 2 - 22px);
+}
+
+/* ---------------------------------------------------------------------
+ * THE PRESS.
+ *
+ * A broad brass head spanning the two posts, resting just clear of the top edge
+ * of the envelope. She pushes it down and it comes down on the clasp.
+ *
+ * Every default a browser puts on a <button> is removed here. There is no
+ * radius that reads as a control, no system font, no supplied background and no
+ * blue focus ring — the only thing left of the element is that it is pushable
+ * and that a keyboard can reach it, which are the two reasons it is a button.
+ * ------------------------------------------------------------------- */
+
+.head {
+  position: absolute;
+  bottom: calc(var(--bed-top) + var(--hand-h) + 2px);
+  left: 50%;
+  width: calc(var(--machine-w) - 18px);
+  height: 34px;
+  margin-left: calc((var(--machine-w) - 18px) / -2);
+  z-index: 4;
+
+  /* Everything the browser would have given it. */
+  appearance: none;
+  border: none;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  -webkit-tap-highlight-color: transparent;
+
+  background-color: var(--brass-700);
+  border-radius: var(--radius-sm);
+
+  /*
+   * A heavy casting: lit along the top edge where the lamp hits it, pooled dark
+   * underneath, and throwing a real shadow down onto the envelope it is about
+   * to come down on. Kept a step brighter than the body below it — it is the
+   * nearest part of the machine to the bulb and the part she has to find.
+   */
+  box-shadow:
+    inset 0 1px 0 rgba(232, 205, 139, 0.75),
+    inset 0 3px 6px rgba(8, 4, 1, 0.45),
+    inset 0 -4px 7px rgba(8, 4, 1, 0.85),
+    inset 76px 0 56px -44px rgba(8, 4, 1, 0.75),
+    inset -76px 0 56px -44px rgba(8, 4, 1, 0.75),
+    0 6px 16px rgba(8, 4, 1, 0.7),
+    0 2px 4px rgba(8, 4, 1, 0.6);
+
+  pointer-events: auto;
+  touch-action: none;
+  cursor: pointer;
+}
+
+.head:focus-visible {
+  outline: var(--border-thin) solid var(--brass-200);
+  outline-offset: 3px;
+}
+
+/*
+ * The knurled strip along the top of the head — the part a thumb actually goes
+ * on. Cut as a repeating hairline rather than an image: it is the one place in
+ * this object where a texture has to survive at a few pixels tall.
+ *
+ * repeating-linear-gradient is a fill pattern of hard-edged stripes, not a
+ * gradient in the sense BRIEF §4 rules out — there is no soft ramp anywhere in
+ * it, and no colour blends into another. It is knurling.
+ */
+.knurl {
+  position: absolute;
+  /*
+   * The middle third only. Full width it read as a ruler laid across the
+   * machine; knurling is cut where the thumb actually goes, and leaving the
+   * ends smooth is also what makes the head look cast rather than extruded.
+   */
+  inset: 5px 33% auto 33%;
+  height: 7px;
+
+  background-image: repeating-linear-gradient(
+    90deg,
+    rgba(232, 205, 139, 0.34) 0,
+    rgba(232, 205, 139, 0.34) 1px,
+    rgba(20, 12, 3, 0.55) 1px,
+    rgba(20, 12, 3, 0.55) 3px
+  );
+  border-radius: var(--radius-hairline);
+  box-shadow: inset 0 -1px 0 rgba(8, 4, 1, 0.5);
+}
+
+/*
+ * The working face at the bottom of the head — the die that actually meets the
+ * paper. Darker, because it is the underside and never sees the lamp.
+ */
+.face {
+  position: absolute;
+  inset: auto 6px 0 6px;
+  height: 7px;
+
+  background-color: var(--brass-800);
+  border-radius: 0 0 var(--radius-hairline) var(--radius-hairline);
+  box-shadow:
+    inset 0 1px 0 rgba(8, 4, 1, 0.7),
+    inset 0 -1px 0 rgba(212, 177, 99, 0.3);
+}

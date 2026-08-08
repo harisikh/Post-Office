@@ -84,7 +84,16 @@ const SOURCE_MANIFEST = path.join(root, 'content/manifest.source.json');
 const SEALED_DIR = path.join(root, 'public/sealed');
 
 /** Must match the whitelist in tools/build-wall.mjs. */
-const ALLOWED = new Set(['blob', 'slot', 'seed', 'label', 'heart', 'protected', 'hint']);
+const ALLOWED = new Set([
+  'blob',
+  'slot',
+  'seed',
+  'label',
+  'heart',
+  'protected',
+  'hint',
+  'wheels',
+]);
 
 const problems = [];
 const fail = (message) => problems.push(message);
@@ -202,6 +211,31 @@ async function main() {
     }
     if (entry.protected !== undefined && entry.protected !== true) {
       fail(`dist/wall.json: ${ref(entry.blob)} publishes a non-true "protected"`);
+    }
+
+    /*
+     * THE WHEEL COUNT, WHICH IS THE PASSWORD'S LENGTH.
+     *
+     * Published deliberately — a stamp-wheel has as many wheels as the word has
+     * letters and there is no honest way to hide that. See the long note in
+     * tools/build-wall.mjs. What is checked here is that it is a length and
+     * only a length.
+     *
+     * A clasped item without one would build a machine with no wheels at all,
+     * which is an envelope nobody can ever open. And the ceiling is BRIEF
+     * §8.1's own rule: passwords are short single words, five or six letters.
+     * A twelve-wheel machine would not fit across a phone and would mean the
+     * brief had been quietly broken somewhere upstream in the manifest.
+     */
+    if (entry.protected === true) {
+      if (!Number.isInteger(entry.wheels) || entry.wheels < 3 || entry.wheels > 8) {
+        fail(
+          `dist/wall.json: ${ref(entry.blob)} is clasped but publishes ` +
+            `wheels=${JSON.stringify(entry.wheels)} — expected a word length of 3 to 8`,
+        );
+      }
+    } else if (entry.wheels !== undefined) {
+      fail(`dist/wall.json: ${ref(entry.blob)} is not clasped but publishes "wheels"`);
     }
   }
 
