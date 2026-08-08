@@ -1,0 +1,101 @@
+# Deploys the site to GitHub Pages.
+#
+# This replaces the old nightly Action (removed along with the date-locked
+# design, see git history and BRIEF §0). What's left is deliberately much
+# smaller:
+#
+#   - no schedule. Nothing in this project unlocks over time any more, so a
+#     cron here would just redeploy identical output every night and bring
+#     back the 60-day Pages inactivity problem the old workflow existed
+#     partly to avoid.
+#   - no secret. The private manifest (content/manifest.source.json) never
+#     enters this checkout, on purpose — see the dated note in .gitignore.
+#     public/wall.json and public/sealed/ are committed, and are everything
+#     this workflow needs to build and verify a real, working site.
+#
+# Failure notifications: GitHub e-mails you when a workflow you can access
+# fails, IF that's turned on in your notification settings. There is no
+# mail-sending step here — adding one would need an SMTP secret, which is
+# exactly the kind of secret this workflow is trying not to need. See
+# README.md, "Setting up failure e-mails", for the one-time toggle to check.
+
+name: Deploy to GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      fail_on_purpose:
+        description: >-
+          Deliberately fail this run instead of building. Use this to
+          re-confirm failure e-mails still arrive, without needing a real
+          push that breaks something. See README.md, "Setting up failure
+          e-mails".
+        type: boolean
+        default: false
+
+# Only one deploy in flight at a time. A push that lands mid-deploy waits for
+# the current run rather than racing it — cancelling a half-finished deploy
+# is how a live site ends up half old, half new.
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out the repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      # Only runs when someone deliberately asks for it via the manual
+      # trigger's checkbox. A real push never sets this input, so this step
+      # is always skipped on the trigger that actually ships the site.
+      - name: Deliberate failure (manual re-test only)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.fail_on_purpose == true }}
+        run: |
+          echo "::error::This is a deliberate failure, requested manually, to confirm the failure notification still works. Nothing is actually broken."
+          exit 1
+
+      - name: Build (type-check + bundle)
+        run: npm run build
+
+      # The deploy gate. content/manifest.source.json never reaches this
+      # checkout, so this runs in its fallback mode — keys come from the
+      # committed public/keys.json instead of the private manifest. See the
+      # note at the top of tools/verify-dist.mjs for exactly what that does
+      # and doesn't check. If this step fails, the job stops here: nothing
+      # is uploaded and the deploy job below never runs.
+      - name: Verify dist (deploy gate)
+        run: npm run verify:dist
+
+      - name: Upload dist as the Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
