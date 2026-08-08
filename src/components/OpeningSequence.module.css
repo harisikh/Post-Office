@@ -1,0 +1,680 @@
+/*
+ * THE ENVELOPE AT HAND SIZE.
+ *
+ * The same object as the one on the wall — same paper, same lean, same folded
+ * pattern, same twine, same lopsided wax, all of it from the same seeded
+ * variables in src/data/envelope.ts. What is new here is that it comes apart:
+ * a flap that hinges, a seal that breaks, a page inside it.
+ *
+ * It is landscape, and it arrives that way: while it is still in the slot it
+ * is standing on its short edge like the one on the wall, and it turns upright
+ * as she draws it out. The rotation is driven by the drag itself, so the
+ * turning IS the lifting — see the note in OpeningSequence.tsx.
+ *
+ * Sizes come from LetterStage.module.css so the envelope and the page agree
+ * about how big a held thing is.
+ *
+ * ---------------------------------------------------------------------------
+ * WHAT THIS FILE MAY AND MAY NOT DECIDE.
+ *
+ * Geometry is not its business. Every crease, apex, wax outline and crack line
+ * arrives as a clip-path from the data layer, because the wall envelope is cut
+ * from the identical pattern and two hand-written copies of a polygon are two
+ * shapes that merely agree for now.
+ *
+ * Lighting IS its business, and differs from the wall's on purpose: nothing
+ * here is rotated, so the lamp arrives from local up-and-left rather than from
+ * the sideways direction the rotated wall envelope sees it from. See --lamp.
+ *
+ * What this file adds that the wall does not have: paper fibre, a crease line
+ * along each fold, and a lit rim on the wax. All three are invisible at 30px
+ * and are dropped there. They SIMPLIFY with size; they do not contradict.
+ */
+
+.envelope {
+  position: absolute;
+  left: 50%;
+  bottom: var(--env-slot-bottom);
+  /* The seeded size variation, applied to the long edge exactly as on the
+   * wall — the same envelope is the same fraction of its space in both. */
+  width: calc(var(--env-w) * var(--env-width));
+  aspect-ratio: 1.4;
+  z-index: 2;
+
+  /* Centred with a margin, because Framer Motion owns `transform`. */
+  margin-left: calc(var(--env-w) * var(--env-width) / -2);
+
+  /*
+   * The envelope measures itself, so the writing on the front can be sized as a
+   * fraction of the paper rather than in pixels. Identical to the wall
+   * envelope's declaration, and for the identical reason — it is what makes one
+   * .ink rule describe the same handwriting at both sizes. See the long note in
+   * Envelope.module.css.
+   *
+   * Free of side effects here. `container-type: size` brings layout and style
+   * containment with it, and this element already has a determinate size from
+   * the two rules above, is already a containing block for its absolutely
+   * positioned children, and already forms a stacking context because Framer
+   * has written a transform onto it. Nothing about it changes.
+   */
+  container-type: size;
+
+  /* The lamp, in the envelope's own axes. Unrotated here, so: up and left. */
+  --lamp: 2px 2px;
+  --lamp-away: -2px -2px;
+
+  /* The four planes of the folded back. Identical construction to the wall. */
+  --plane-flap: var(--env-paper-base);
+  --plane-bottom: color-mix(in srgb, var(--env-paper-base) 90%, var(--wood-900));
+  --plane-side: color-mix(in srgb, var(--env-paper-base) 79%, var(--wood-900));
+  --plane-back: var(--env-fold-base);
+
+  /* The crease line along a fold, dark on the shaded side of every seam. */
+  --crease: rgba(8, 4, 1, 0.24);
+
+  /*
+   * Pale linen, never dark. Declared here rather than on the band because the
+   * band and the knot are siblings — the knot has to sit outside the band's
+   * clip to survive being dragged past the envelope's edge — and a variable on
+   * one of them would not reach the other.
+   */
+  --twine: color-mix(in srgb, #e6dcc2 74%, var(--wood-800));
+
+  background-color: var(--plane-back);
+  border-radius: var(--radius-sm);
+
+  /*
+   * The lamp on its uppermost edge, and the shadow it throws. The paper has
+   * thickness: the top hairline is the cut edge of the stock catching the
+   * bulb, and the inset ring is that same edge everywhere the light does not
+   * reach it.
+   */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 155, 0.32),
+    inset 0 0 0 1px rgba(8, 4, 1, 0.14),
+    var(--shadow-lifted);
+
+  /*
+   * The flap swings through three dimensions, so its parent has to have some.
+   * Without this the rotateX would flatten to a vertical squash and the flap
+   * would look like a closing eyelid rather than a piece of card lifting.
+   */
+  perspective: 900px;
+  transform-style: preserve-3d;
+
+  /* A drag on paper must never also drag the page underneath it. */
+  touch-action: none;
+  cursor: grab;
+}
+
+.envelope:active {
+  cursor: grabbing;
+}
+
+/* ---------------------------------------------------------------------
+ * THE MOUTH — the dark gap along the top edge, seen once the flap is up.
+ * ------------------------------------------------------------------- */
+
+.mouth {
+  position: absolute;
+  /*
+   * Inset from both sides, and that is not cosmetic. Between the top flap's
+   * diagonal and the side flap's diagonal there is a wedge of the envelope
+   * that neither covers, and a full-width mouth showed through it as two dark
+   * notches bitten out of the paper. At 15% down, the flap spans roughly 16%
+   * to 84%, so the opening has to stay inside that.
+   */
+  inset: 0 18% auto 18%;
+  height: 15%;
+  z-index: 1;
+
+  background-color: var(--wood-950);
+  box-shadow: inset 0 3px 6px rgba(6, 3, 1, 0.9);
+}
+
+/* ---------------------------------------------------------------------
+ * THE PAGE, STILL INSIDE.
+ *
+ * A suggestion of paper and nothing else. The writing does not exist until
+ * the letter is out and open — BRIEF §10.8.
+ * ------------------------------------------------------------------- */
+
+.pageInside {
+  position: absolute;
+  /*
+   * Starts BELOW the top edge of the back panel (13%), not above it. Any
+   * higher and the corners of the page show past the sloping sides of the flap
+   * as two bright wedges — a sealed envelope with the letter visibly sticking
+   * out of it.
+   */
+  inset: 15% 8% auto 8%;
+  /* 15 + 84 = 99. Any more and the sheet hangs out past the bottom edge of the
+   * envelope as a bright strip — a sealed letter with the page falling out. */
+  height: 84%;
+  z-index: 2;
+
+  background-color: var(--letter-cream);
+  border-radius: var(--radius-hairline) var(--radius-hairline) 0 0;
+  box-shadow: 0 -2px 6px rgba(8, 4, 1, 0.4);
+}
+
+/* Ruled lines: enough to read as written-on, not enough to read as words. */
+.pageRule {
+  position: absolute;
+  left: 14%;
+  right: 22%;
+  height: 1px;
+  background-color: rgba(93, 68, 42, 0.28);
+}
+
+.pageRule:nth-child(1) {
+  top: 14%;
+}
+.pageRule:nth-child(2) {
+  top: 22%;
+  right: 34%;
+}
+.pageRule:nth-child(3) {
+  top: 30%;
+  right: 18%;
+}
+
+/* ---------------------------------------------------------------------
+ * THE BACK PANEL — opaque, in front of the page, so the page reads as tucked
+ * in. Stops short of the top edge so the page has somewhere to emerge from.
+ * ------------------------------------------------------------------- */
+
+.panel {
+  position: absolute;
+  inset: 13% 0 0 0;
+  z-index: 3;
+
+  background-color: var(--plane-back);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+
+  /*
+   * The cut top edge of the panel, catching the lamp — and nothing else.
+   *
+   * There used to be an outer `0 -3px 7px` shadow here too, from when this was
+   * the FRONT panel and needed to sit proud of the page. As the back panel it
+   * casts that blur up into the band above itself, and the band above itself
+   * is only partly covered: between the top flap's diagonal and the side
+   * flap's diagonal there is an uncovered wedge, and the shadow showed through
+   * it as two dark notches bitten out of the top corners of the paper.
+   */
+  box-shadow: inset 0 1px 0 rgba(255, 215, 155, 0.26);
+}
+
+/* ---------------------------------------------------------------------
+ * THE FOLDED FLAPS, in the order a person folds them: sides in, bottom up
+ * over the sides, top down over everything.
+ *
+ * All three are laid out at inset:0 and cut with the shared clip-paths, which
+ * are expressed in whole-envelope coordinates. Any other box would need its
+ * own copy of the pattern, and a second copy is how the wall envelope and this
+ * one would start to disagree.
+ *
+ * The drop-shadow is the crease. It traces the clipped silhouette rather than
+ * the element's box, which is the one thing a box-shadow cannot do — so each
+ * fold gets a genuine dark line along its shaded edge instead of a rectangle.
+ * This is the detail the wall version drops: one filtered layer is nothing
+ * here and would be 360 of them across 120 pigeonholes.
+ * ------------------------------------------------------------------- */
+
+.fold {
+  position: absolute;
+  inset: 0;
+  /* These are paper, not targets. The handles above them own the gestures. */
+  pointer-events: none;
+}
+
+.sideLeft {
+  z-index: 4;
+  background-color: var(--plane-side);
+  clip-path: var(--env-clip-side-l);
+  filter: drop-shadow(1px 0 0 var(--crease));
+}
+
+.sideRight {
+  z-index: 4;
+  background-color: var(--plane-side);
+  clip-path: var(--env-clip-side-r);
+  filter: drop-shadow(-1px 0 0 var(--crease));
+}
+
+.bottomFlap {
+  z-index: 5;
+  background-color: var(--plane-bottom);
+  clip-path: var(--env-clip-bottom);
+  filter: drop-shadow(0 -1px 0 var(--crease));
+}
+
+/* ---------------------------------------------------------------------
+ * THE TOP FLAP — hinged along the top edge.
+ *
+ * Laid out full-height rather than only as deep as the flap, so it can use the
+ * same whole-envelope clip-path as everything else. Hinging is unaffected:
+ * transform-origin is the top edge either way, and the empty region below the
+ * cut has no paint and no pointer events.
+ * ------------------------------------------------------------------- */
+
+.flap {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+
+  /* It hinges on its own top edge, the way a fold does. */
+  transform-origin: top center;
+  transform-style: preserve-3d;
+  pointer-events: none;
+}
+
+/*
+ * Once the flap is up and back, the page comes out over it rather than under
+ * it. Set explicitly rather than trusting the 3D sort, because the two are
+ * near-coplanar at that moment and a browser is entitled to pick either.
+ */
+.flapBehind {
+  z-index: 0;
+}
+
+.flapPaper {
+  position: absolute;
+  inset: 0;
+  background-color: var(--plane-flap);
+  clip-path: var(--env-clip-flap);
+  /* Once the flap has swung past upright, this face is turned away. */
+  backface-visibility: hidden;
+  /*
+   * NO drop-shadow crease on this one, unlike the three folds above. A filter
+   * renders its element into its own group, and a filtered element that also
+   * relies on backface-visibility is a well-known way to have the hidden face
+   * paint anyway when the parent swings past ninety degrees. The flap's
+   * diagonals already read: they border the side flaps and the back panel,
+   * both of which are darker. A crease line is not worth risking the flap
+   * showing its front all the way round.
+   */
+}
+
+/*
+ * The underside of the flap, seen once it has gone past vertical — the gummed
+ * side, which never faces the lamp and so is markedly darker than the front.
+ *
+ * A direct child of .flap rather than of .flapPaper, because only .flap
+ * carries `transform-style: preserve-3d`. Nested inside the front face this
+ * rotation would be flattened into that face's own plane and the flap would
+ * simply show its front all the way round, which is exactly what it did.
+ */
+.flap::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: color-mix(in srgb, var(--env-paper-base) 58%, var(--wood-950));
+  clip-path: var(--env-clip-flap);
+  backface-visibility: hidden;
+  /*
+   * rotateY, NOT rotateX, and the difference is not cosmetic.
+   *
+   * Both flip the face so backface-visibility can pick between them. But
+   * rotateX(180deg) also mirrors the element vertically about its own centre,
+   * which moves the clipped triangle from the top of the box to the bottom of
+   * it. That was invisible while this element was exactly as tall as the flap
+   * — the triangle filled it, so it landed back roughly where it started —
+   * and it stopped being invisible the moment the element became full-height
+   * to share the whole-envelope clip-path. The triangle dropped 96px down the
+   * box, and the parent's 152-degree swing then threw it a long way clear of
+   * the envelope, so the flap read as a piece of paper flying away from a
+   * letter it was no longer attached to.
+   *
+   * rotateY mirrors horizontally instead. The apex is on the centre line, so
+   * the shape lands exactly where it was and only the normal flips.
+   */
+  transform: rotateY(180deg);
+}
+
+/* ---------------------------------------------------------------------
+ * PAPER FIBRE.
+ *
+ * Not a gradient — BRIEF §4 rules those out and this is not one. It is a
+ * tiling texture of soft noise at very low opacity, which is what stops a
+ * 320px sheet of one flat colour reading as a filled vector shape. At the
+ * wall's 30px it would be pure cost for nothing, so it exists only here.
+ *
+ * Sits above the folds and below the seal, and takes no pointer events, so it
+ * tints every plane at once without flattening the value differences that are
+ * doing the work of the seams.
+ * ------------------------------------------------------------------- */
+
+/* ---------------------------------------------------------------------
+ * THE WRITING ON THE FRONT — Heart Letters only.
+ *
+ * Cut from the same variables as the wall envelope's, so this is the same
+ * handwriting in the same place on the same paper, at hand size. The design
+ * argument is in Envelope.module.css; the geometry is in src/data/envelope.ts,
+ * which is the only place either of these two files is allowed to get it from.
+ *
+ * It sits above the folded flaps and below the wax, which is the order these
+ * things happened in: the envelope was folded, then it was written on, then it
+ * was sealed.
+ * ------------------------------------------------------------------- */
+
+.ink {
+  position: absolute;
+  top: var(--env-ink-top);
+  left: var(--env-ink-left);
+  width: var(--env-ink-width);
+  z-index: 1;
+
+  transform: rotate(var(--env-ink-angle));
+  transform-origin: 0 50%;
+
+  font-family: var(--font-signature);
+  font-size: 7.5cqh;
+  line-height: 1.3;
+  letter-spacing: 0.012em;
+  text-wrap: balance;
+
+  color: color-mix(in srgb, var(--ink-900) calc(var(--env-ink-alpha) * 100%), transparent);
+
+  /*
+   * The envelope under this is draggable, and a finger that landed on a word
+   * would start a text selection instead of lifting the letter out.
+   */
+  pointer-events: none;
+  user-select: none;
+}
+
+.fibre {
+  position: absolute;
+  inset: 0;
+  z-index: 7;
+  pointer-events: none;
+
+  background-image: url('../assets/grain-paper.svg');
+  /*
+   * Same tile and near enough the same strength as the letter sheet in
+   * Letter.module.css — this is the same stock, and fibre that read coarser on
+   * the envelope than on the page inside it would be two different papers.
+   * Multiply rather than overlay so it darkens the sheet unevenly instead of
+   * laying grey dust on top of it.
+   */
+  background-size: 300px 300px;
+  mix-blend-mode: multiply;
+  opacity: 0.14;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------------------------------------------------------------------
+ * THE WAX — one seal, drawn as two halves that have not parted yet.
+ *
+ * Each half is the whole blob, clipped along a jagged line seeded from the
+ * letter id. While `cracked` is off they sit exactly on top of one another and
+ * read as a single lump with the seeded lopsided outline. When the thread
+ * comes off they part along that same line, tip away from each other and drop
+ * slightly. Wax is brittle: it does not shear straight, and the previous
+ * version's clean vertical split down the middle is what made it read as a
+ * biscuit snapped in half rather than a seal that had given way.
+ * ------------------------------------------------------------------- */
+
+.wax {
+  position: absolute;
+  /*
+   * --env-wax-size is a percentage of the ENVELOPE's width, which is what the
+   * wall version uses too. It must not be scaled up here: the seal on a real
+   * envelope is the size of a thumbprint whether you are looking at it across
+   * a room or holding it, and multiplying it to "match" the bigger envelope
+   * produces a coaster.
+   *
+   * The 0.7 in `top` is not a fudge. The seal is round, so its height in
+   * pixels is --env-wax-size of the envelope's WIDTH; expressed against the
+   * height it is 1.4 times that, because the envelope is 1.4:1. Half of 1.4 is
+   * 0.7, and that is what centres it on the flap's apex rather than leaving it
+   * riding high, which is where a straight /2 put it.
+   */
+  top: calc(var(--env-flap) - var(--env-wax-size) * 0.7);
+  left: calc(var(--env-apex-top) + var(--env-wax-offset));
+  width: var(--env-wax-size);
+  aspect-ratio: 1;
+  margin-left: calc(var(--env-wax-size) / -2);
+
+  background-color: var(--env-wax-base);
+  border-radius: var(--env-wax-outline);
+
+  /*
+   * What separates wax from a red circle: it is domed, so it is lit hard on
+   * the side facing the bulb and pools dark on the other; and its rim is
+   * thinner than its middle, squeezed out proud under the stamp all the way
+   * round.
+   */
+  box-shadow:
+    inset var(--lamp) 1px rgba(255, 201, 141, 0.3),
+    inset var(--lamp-away) 1px rgba(8, 4, 1, 0.55),
+    inset 0 0 0 2px rgba(8, 4, 1, 0.18),
+    0 1px 3px rgba(8, 4, 1, 0.6);
+
+  transition:
+    transform var(--dur-slow) var(--ease-paper),
+    opacity var(--dur-slow) var(--ease-paper);
+}
+
+/* The dribble that ran down before it set. */
+.wax::before {
+  content: '';
+  position: absolute;
+  /*
+   * Hangs off the bottom of the blob rather than sitting inside it — a dribble
+   * that stops short of the seal's own edge is not a dribble, it is a stain.
+   * No negative z-index: on a pseudo-element that paints it behind its own
+   * parent's background, which is why this was invisible.
+   */
+  top: 76%;
+  left: calc(50% + var(--env-wax-drip-x));
+  width: 26%;
+  height: var(--env-wax-drip);
+
+  background-color: var(--env-wax-base);
+  border-radius: 40% 60% 50% 50% / 20% 20% 80% 80%;
+  transform: translateX(-50%);
+  box-shadow: inset var(--lamp-away) 1px rgba(8, 4, 1, 0.4);
+}
+
+/* The impression: a shallow dish, so the middle sits below the rim. */
+.wax::after {
+  content: '';
+  position: absolute;
+  inset: 26%;
+
+  border-radius: var(--env-wax-outline);
+  transform: rotate(var(--env-wax-press));
+  box-shadow:
+    inset var(--lamp-away) 2px rgba(8, 4, 1, 0.26),
+    inset var(--lamp) 2px rgba(255, 201, 141, 0.1);
+}
+
+/*
+ * A seal's whole job is to be stuck to the flap AND the body at once, so when
+ * it breaks, part of it goes with the flap and part of it stays behind. That
+ * is why these two halves live in different parents.
+ *
+ * The first version put both on the flap, and lifting it carried the entire
+ * broken seal up and over — leaving two red fragments floating in the middle
+ * of the wall, attached to nothing. One half staying put is both what really
+ * happens and what stops the eye being dragged off the envelope.
+ */
+
+/* Stays on the body, at the point where the flap used to close. */
+.waxLeft {
+  z-index: 8;
+  clip-path: var(--env-crack-left);
+}
+
+/* Rides the flap: a child of it, pinned to the same point. */
+.waxRight {
+  z-index: 8;
+  clip-path: var(--env-crack-right);
+}
+
+.cracked.waxLeft {
+  transform: translate(-11%, var(--env-crack-drop)) rotate(calc(var(--env-crack-spin) * -1));
+}
+
+.cracked.waxRight {
+  transform: translate(11%, calc(var(--env-crack-drop) * 0.6)) rotate(var(--env-crack-spin));
+}
+
+/* ---------------------------------------------------------------------
+ * THE TWINE — waxed linen, wound round the envelope and tucked under the seal.
+ *
+ * Pale, slack, and it goes AROUND the object. The band runs past both edges
+ * inside a clip the width of the envelope, so it is cut off exactly where it
+ * turns the corner; the knot sits on the paper where she can see it. The
+ * previous version was a near-black hairline that ran off the right-hand edge
+ * with its knot floating in the box alongside — a line drawn beside the
+ * envelope rather than string tied around it.
+ *
+ * The knot is deliberately NOT inside the clip. It is the handle, and it has
+ * to survive being dragged out past the edge.
+ * ------------------------------------------------------------------- */
+
+.twineClip {
+  position: absolute;
+  inset: 0;
+  z-index: 9;
+  overflow: hidden;
+  pointer-events: none;
+  border-radius: var(--radius-sm);
+}
+
+.twineBand {
+  position: absolute;
+  left: -5%;
+  right: -5%;
+  top: var(--env-twine-y);
+  height: var(--env-twine-sag);
+
+  /*
+   * The sag is real geometry. Only the bottom border is drawn, and the
+   * elliptical radius on that corner pair bows it downward between the two
+   * points it is anchored at — a tight wrap and a loose one are the same
+   * element at a different height, so the slack can be seeded per letter.
+   */
+  border-bottom: 2px solid var(--twine);
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+
+  /* Drawn out to the right, so the wrap shortens from the left. */
+  transform-origin: right center;
+
+  /*
+   * The shadow the string casts on the paper beneath it. drop-shadow rather
+   * than box-shadow so it follows the bowed line instead of the element's
+   * rectangle — and it is what keeps the twine legible against the kraft
+   * paper, which is nearly its own value.
+   */
+  filter: drop-shadow(0 2px 1px rgba(8, 4, 1, 0.4));
+}
+
+/*
+ * The free end, sitting ON the envelope. This one is visible on purpose — it
+ * is the only part of the envelope that says "pull me", and it says it the way
+ * a real loose thread does rather than with a label or an arrow.
+ */
+.threadEnd {
+  position: absolute;
+  left: var(--env-twine-knot);
+  /* On the twine, near the bottom of its bow, which is where the string is. */
+  top: calc(var(--env-twine-y) + var(--env-twine-sag) * 0.8);
+  z-index: 10;
+
+  /* A finger is about 44px. The twine is thin; its target must not be. */
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  display: grid;
+  place-items: center;
+
+  touch-action: none;
+  cursor: grab;
+}
+
+.threadEnd:active {
+  cursor: grabbing;
+}
+
+.threadKnot {
+  width: 11px;
+  height: 11px;
+  background-color: var(--twine);
+  /* Tied, not moulded: a knot is a lump with a flat side. */
+  border-radius: 54% 46% 60% 40% / 48% 58% 42% 52%;
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 201, 141, 0.3),
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.4),
+    0 1px 2px rgba(8, 4, 1, 0.55);
+}
+
+.threadEnd:focus-visible {
+  outline: var(--border-thin) solid var(--brass-300);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------------------------------------------------------------------
+ * THE INVISIBLE HANDLES.
+ *
+ * Sized to the paper they move, so the target is the object itself — she is
+ * putting a finger on the flap, not on a hit box that happens to be near it.
+ * ------------------------------------------------------------------- */
+
+.flapHandle,
+.drawHandle {
+  position: absolute;
+  z-index: 11;
+  touch-action: none;
+  cursor: grab;
+}
+
+.flapHandle:active,
+.drawHandle:active {
+  cursor: grabbing;
+}
+
+.flapHandle {
+  inset: 0 0 auto 0;
+  height: var(--env-flap);
+}
+
+/*
+ * The page handle covers the whole envelope rather than just the sliver of
+ * page showing above the mouth. By this point the flap is open and the only
+ * thing left to do is pull the letter out, so anywhere on the object is the
+ * right place to take hold of it.
+ */
+.drawHandle {
+  inset: 0;
+}
+
+.flapHandle:focus-visible,
+.drawHandle:focus-visible {
+  outline: var(--border-thin) solid var(--brass-300);
+  outline-offset: -3px;
+  border-radius: var(--radius-sm);
+}
+
+/* ---------------------------------------------------------------------
+ * REDUCE MOTION.
+ *
+ * The gestures are untouched — she still lifts, pulls, opens and draws, and
+ * the paper still follows her finger, because that is her hand moving and not
+ * an animation being played at her. The envelope still turns upright as she
+ * draws it out, for the same reason: the turn is part of the gesture, not a
+ * flourish played back afterwards.
+ *
+ * What collapses is the decorative part: the wax parting is no longer eased
+ * over half a second, it is simply already broken by the time she looks.
+ * ------------------------------------------------------------------- */
+
+@media (prefers-reduced-motion: reduce) {
+  .wax {
+    transition-duration: 0s;
+  }
+}

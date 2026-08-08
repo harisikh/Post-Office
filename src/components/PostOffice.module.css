@@ -1,0 +1,86 @@
+/*
+ * The room. Everything else is positioned inside this.
+ *
+ * The lighting model for the whole project is set here: one warm source at
+ * the top, a pool of light on the counter, and darkness closing in at the
+ * edges of the frame. No gradients are used anywhere — the falloff is built
+ * from stacked shadow rings of decreasing alpha.
+ */
+
+.room {
+  /* Shared by ShelfWall and Counter so they always meet exactly. */
+  --counter-height: clamp(148px, 25svh, 240px);
+
+  position: relative;
+  width: 100%;
+  height: 100vh; /* fallback for older iOS */
+  height: 100dvh;
+  overflow: hidden;
+  isolation: isolate;
+
+  background-color: var(--wall-bg);
+}
+
+/* Plaster speckle, so the largest surface is never flat colour. */
+.room::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('../assets/grain-plaster.svg');
+  background-size: 180px 180px;
+  opacity: 0.22;
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+}
+
+/* The wash of warm light on the wall around the bulb. */
+.halo {
+  position: absolute;
+  top: clamp(20px, 5svh, 64px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: var(--z-room);
+
+  width: min(72%, 340px);
+  height: clamp(140px, 26svh, 240px);
+  border-radius: var(--radius-round);
+
+  background-color: rgba(255, 175, 100, 0.035);
+  box-shadow:
+    0 0 80px 40px rgba(255, 175, 100, 0.03),
+    0 0 180px 100px rgba(255, 165, 92, 0.018);
+  pointer-events: none;
+}
+
+/*
+ * The pool the lamp throws down onto the counter top.
+ *
+ * translateY(50%) centres the ellipse on the `bottom` offset, so the pool
+ * lands on the middle of the counter surface rather than hovering above it.
+ * It is narrower than the counter on purpose — the far corners of the
+ * counter stay in shadow.
+ */
+.pool {
+  position: absolute;
+  left: 50%;
+  bottom: calc(var(--counter-height) - clamp(22px, 4svh, 38px));
+  transform: translate(-50%, 50%);
+  z-index: var(--z-light);
+
+  width: min(76%, 380px);
+  height: clamp(66px, 10svh, 96px);
+  border-radius: var(--radius-round);
+
+  background-color: rgba(255, 185, 110, 0.07);
+  box-shadow: var(--glow-pool);
+  pointer-events: none;
+}
+
+/* The room falling away into the dark at the edges of the frame. */
+.vignette {
+  position: absolute;
+  inset: 0;
+  z-index: var(--z-atmosphere);
+  box-shadow: var(--shadow-vignette);
+  pointer-events: none;
+}

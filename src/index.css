@@ -1,0 +1,51 @@
+/*
+ * Global stylesheet. Deliberately tiny.
+ *
+ * Only two things belong here: the design tokens, and a reset that makes the
+ * browser stop having opinions. Everything else is a CSS Module living next
+ * to the component that uses it.
+ */
+
+@import './styles/tokens.css';
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+html {
+  /* Stops iOS Safari inflating text sizes when the phone is rotated. */
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  background-color: var(--room-bg);
+  color: var(--text-primary);
+  font-family: var(--font-body);
+  font-size: var(--text-base);
+  line-height: var(--leading-normal);
+
+  /* The room is a fixed scene. Nothing scrolls. */
+  overflow: hidden;
+
+  /* No blue flash when a finger touches something on iPhone. */
+  -webkit-tap-highlight-color: transparent;
+
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Nothing in this project is ever selected or dragged like web text. */
+body {
+  -webkit-user-select: none;
+  user-select: none;
+}

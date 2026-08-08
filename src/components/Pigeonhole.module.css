@@ -1,0 +1,175 @@
+/*
+ * ONE PIGEONHOLE — a box, not a square.
+ *
+ * The depth is built from where the light can and cannot reach. A lamp hangs
+ * above and in front of the cabinet, so for any box cut into that cabinet:
+ *
+ *   - the inside of the top is deeply shadowed, because the overhang blocks
+ *     the lamp entirely
+ *   - the back darkens away toward the corners
+ *   - the front lip of the shelf board above catches the light as a single
+ *     bright hairline, and throws a dark line onto the box below it
+ *
+ * Those three facts are the entire construction. Four box-shadow layers, only
+ * two of them blurred — which matters, because this stylesheet is paid for
+ * 120 times over on a phone. No gradients (BRIEF §4), no filters, and nothing
+ * here animates on its own.
+ */
+
+.hole {
+  position: relative;
+  /*
+   * A BOX FOR MAIL STANDING ON EDGE IS TALLER THAN IT IS WIDE.
+   *
+   * This is the shape of the opening, and it is the reason the wall reads as a
+   * sorting frame rather than as a grid of squares. An envelope is landscape;
+   * stood on its short edge it is about 1.4 times as tall as it is wide, and
+   * the box around it has to be that shape with room to spare or the envelope
+   * is wedged in rather than placed in.
+   *
+   * Derived from the column width rather than fixed in pixels, because the
+   * columns are 1fr and drift by 15px or so between breakpoints. See the note
+   * in ShelfWall.module.css — a fixed height was what made every box square.
+   */
+  aspect-ratio: 1 / 1.42;
+  /*
+   * Grid items default to min-width:auto, which lets their contents push a
+   * column wider than its 1fr share. A box is cut to the size of the hole in
+   * the cabinet and never the other way round.
+   */
+  min-width: 0;
+  /* It is a box. Nothing inside it sticks out past the front. */
+  overflow: hidden;
+
+  /* Reset the browser's opinions about buttons. */
+  appearance: none;
+  border: 0;
+  padding: 0;
+  font: inherit;
+  color: inherit;
+  cursor: pointer;
+
+  /* The unlit back of the box. */
+  background-color: var(--recess-bg);
+
+  box-shadow:
+    /* the overhang's shadow, cast down the inside of the box */
+    inset 0 5px 9px rgba(8, 4, 1, 0.9),
+    /* the corners falling away into the dark */
+    inset 0 0 8px rgba(8, 4, 1, 0.7),
+    /* the lit front lip of the shelf board directly above */
+    0 -1px 0 rgba(255, 201, 141, 0.11),
+    /* and the dark underside of the board below */
+    0 1px 0 rgba(8, 4, 1, 0.5);
+
+  /*
+   * There are 120 of these and most are off-screen at any moment. This lets
+   * the browser skip painting the contents of the ones you cannot see. It is
+   * safe here because a box's height is fully known without looking inside —
+   * no shifting while she scrolls.
+   *
+   * No contain-intrinsic-size is needed alongside it any more. That used to
+   * supply a placeholder height while a box was skipped, because the height
+   * lived in a variable the box could not see for itself. Now the height falls
+   * out of the aspect-ratio and the column's own width, both of which are
+   * known without looking inside — so a skipped box already measures correctly
+   * and nothing shifts as she scrolls.
+   */
+  content-visibility: auto;
+}
+
+/* ---------------------------------------------------------------------
+ * The brass number plate, screwed to the front lip.
+ * ------------------------------------------------------------------- */
+
+.plate {
+  position: absolute;
+  bottom: 2px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 2;
+
+  width: 58%;
+  padding: 1px 0;
+
+  background-color: var(--brass-400);
+  border-radius: var(--radius-hairline);
+  box-shadow: var(--shadow-brass);
+
+  color: var(--text-on-brass);
+  font-family: var(--font-plate);
+  font-size: var(--plate-text);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  text-align: center;
+
+  /*
+   * Engraving: the numeral is cut into the metal, so there is a bright edge
+   * along the bottom of each stroke where the cut catches the lamp. This is
+   * also what keeps a 9px numeral legible against brass.
+   */
+  text-shadow: 0 1px 0 rgba(232, 205, 139, 0.5);
+}
+
+/* ---------------------------------------------------------------------
+ * STATES
+ *
+ * Empty is the base above: a dark box and its plate. Sealed and Ready differ
+ * only in the envelope inside them (see Envelope.module.css) — the box does
+ * not change, because in a real post office the box never changes.
+ * ------------------------------------------------------------------- */
+
+/*
+ * READ — the envelope is gone, but the box is not the same as one that never
+ * held anything.
+ *
+ * Two traces are left. Dust settled on the shelf everywhere the envelope was
+ * not, so its footprint is a slightly cleaner patch on the floor of the box.
+ * And the plate is a shade brighter, polished by the hand that reached in.
+ *
+ * Phase 6 supplies the state that reaches this. Until then it is unreachable
+ * by design — the visual exists, nothing yet turns it on.
+ */
+.read::after {
+  content: '';
+  position: absolute;
+  /* Above the plate, on the part of the floor the envelope actually stood on. */
+  inset: auto 20% 36% 20%;
+  height: 3px;
+  background-color: rgba(140, 97, 51, 0.2);
+  pointer-events: none;
+}
+
+.read .plate {
+  background-color: var(--brass-300);
+}
+
+/* ---------------------------------------------------------------------
+ * SELECTED — tapping picks a box up and does nothing else yet (phase 4
+ * builds the opening sequence). So the feedback is the smallest true thing:
+ * the brass frame of the opening catching a little more of the lamp.
+ * ------------------------------------------------------------------- */
+
+.selected {
+  box-shadow:
+    inset 0 5px 9px rgba(8, 4, 1, 0.9),
+    inset 0 0 8px rgba(8, 4, 1, 0.7),
+    /* a hairline of brass around the mouth of the box */ inset 0 0 0 1px
+      rgba(184, 145, 63, 0.55),
+    0 -1px 0 rgba(255, 201, 141, 0.11),
+    0 1px 0 rgba(8, 4, 1, 0.5);
+}
+
+/* Keyboard focus still needs to be obvious; a finger does not. */
+.hole:focus-visible {
+  outline: var(--border-thin) solid var(--brass-300);
+  outline-offset: -2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .hole {
+    /* Selection settles rather than snapping. Nothing else here moves. */
+    transition: box-shadow var(--dur-quick) var(--ease-standard);
+  }
+}

@@ -1,0 +1,332 @@
+/*
+ * THE ARCHIVE DRAWER — a wooden drawer in the front of the counter.
+ *
+ * The design argument lives in ArchiveDrawer.tsx. What this file owns is the
+ * illusion that it comes OUT of the counter rather than up from behind it.
+ *
+ * ---------------------------------------------------------------------------
+ * HOW A DRAWER READS AS BEING PULLED TOWARD YOU ON A FLAT SCREEN.
+ *
+ * There is no perspective transform anywhere in this project and there is not
+ * going to be one — the whole room is built from flat colour and layered
+ * shadow, and a 3D transform on one object would immediately look like the
+ * only 3D object in a painting. So "toward the camera" is built from the three
+ * things that actually change when something approaches you:
+ *
+ *   1. YOU SEE INTO IT. The interior is revealed from its near edge backward,
+ *      by a clip. A closed drawer shows no inside at all; a pulled-out one
+ *      shows more and more of it.
+ *   2. IT OCCLUDES THINGS THAT ARE FURTHER AWAY. The open tray covers the
+ *      counter top and the bottom of the shelf wall. That is not overreach —
+ *      an object between you and the counter is in front of the counter, and
+ *      hiding it is the strongest depth cue available.
+ *   3. IT CASTS SHADOW ONTO WHAT IT LEFT BEHIND. Upward, onto the counter and
+ *      the wall, because the lamp is above.
+ *
+ * The face also moves down a few pixels. Small, but it is the difference
+ * between the front coming with the drawer and the drawer sliding out from
+ * behind a fixed panel.
+ */
+
+.drawer {
+  position: absolute;
+  /* Inset from the counter's ends: a drawer has carcass either side of it. */
+  left: 7%;
+  right: 7%;
+  /* Clear of the brass kick plate at the very bottom of the counter. */
+  bottom: clamp(15px, 3svh, 26px);
+
+  /* Capped and centred, so it does not become a plank on a wide screen. */
+  max-width: 440px;
+  margin: 0 auto;
+
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+
+  /* Above the counter's front panel and above the bell on the counter top. */
+  z-index: 2;
+
+  /*
+   * THE CLOSED DRAWER MUST NOT SWALLOW THE ROOM.
+   *
+   * This element is as tall as the tray whether the drawer is open or not —
+   * the tray is always laid out and only clipped — so its box stands a couple
+   * of hundred pixels up in front of the shelf wall at all times. A
+   * transparent box still catches every tap inside it, so without this the
+   * lowest two rows of pigeonholes would quietly stop responding, and nothing
+   * on screen would explain why.
+   *
+   * Nothing here is interactive except the face and the open tray, so events
+   * are turned off wholesale and handed back to exactly those two.
+   */
+  pointer-events: none;
+
+  /*
+   * How deep the drawer is.
+   *
+   * Sized to sit just clear of what is in it rather than as deep as it will
+   * go. An earlier, deeper tray left a hand's width of bare wood above the
+   * letters at the back, and a drawer with a lot of nothing in the top of it
+   * reads as underfilled — which is the one impression this drawer must never
+   * give, since for the first weeks it genuinely will be.
+   */
+  --tray-h: clamp(156px, 26svh, 224px);
+  /* One filed letter's width. Everything in the tray is sized off this. */
+  --arc-w: min(46vw, 184px);
+}
+
+/* ---------------------------------------------------------------------
+ * THE INSIDE.
+ *
+ * Full height at all times; the clip on the motion element is what reveals it.
+ * Nothing in here ever reflows, which is why a drawer with a year of letters
+ * in it opens as smoothly as an empty one.
+ * ------------------------------------------------------------------- */
+
+.tray {
+  position: relative;
+  height: var(--tray-h);
+  /* Belt and braces with the clip-path: neither alone is quite enough on iOS
+   * when a child has its own transform. */
+  overflow: hidden;
+}
+
+.liner {
+  position: absolute;
+  inset: 0;
+
+  /* The drawer's carcass — the same timber as the counter, in its own shade. */
+  background-color: var(--wood-600);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+
+  box-shadow:
+    /* The lamp on the drawer's top edges, both sides of the opening. */
+    var(--edge-lit-top),
+    /* The interior falling away toward the back, where the light does not
+     * reach — this is what gives the box its depth. */
+    inset 0 26px 30px -18px rgba(8, 4, 1, 0.9),
+    inset 14px 0 20px -14px rgba(8, 4, 1, 0.75),
+    inset -14px 0 20px -14px rgba(8, 4, 1, 0.75),
+    /* And the shadow the pulled-out drawer throws UP onto the counter top and
+     * the wall behind it. The single most important line in this file: it is
+     * what puts the drawer in front of the room instead of inside it. */
+    0 -18px 34px rgba(8, 4, 1, 0.72);
+}
+
+.liner::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('../assets/grain-wood.svg');
+  background-size: 100% 220%;
+  opacity: 0.3;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------
+ * THE ROW OF FILED LETTERS.
+ *
+ * Horizontal, scrolled by hand, like riffling a card index. Deliberately not a
+ * grid: a grid is a gallery of results, and a row you push through with a
+ * thumb is a drawer you are looking in.
+ *
+ * No scroll snapping, no scroll-driven animation, nothing that moves except
+ * what her finger moves — same rule the shelf wall follows.
+ * ------------------------------------------------------------------- */
+
+.rail {
+  position: absolute;
+  inset: 0;
+
+  display: flex;
+  align-items: flex-end;
+  /*
+   * Small, because each filed letter already carries its own air: the button
+   * is --arc-w wide and the envelope inside it is only --env-width of that,
+   * exactly as an envelope on the wall stands in a box wider than itself. Add
+   * a large gap on top of that and the row spreads out into a gallery.
+   */
+  gap: var(--space-2);
+  padding: var(--space-4);
+
+  overflow-x: auto;
+  overflow-y: hidden;
+  -webkit-overflow-scrolling: touch;
+  scrollbar-width: none;
+}
+
+/* A scrollbar is the single most web-shaped object that could appear in here. */
+.rail::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * ONE FILED LETTER — the envelope, and its label written on the liner beneath.
+ *
+ * A real <button>, styled down to nothing. It has to be focusable and
+ * announced; it must not look like a control.
+ */
+.filed {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: var(--space-2);
+  width: var(--arc-w);
+  padding: 0;
+
+  background: none;
+  border: none;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/*
+ * Picked up. The envelope lifts a little off the liner — the whole of the
+ * feedback, and it lasts only as long as her finger is down. No hover state:
+ * the primary device is a phone (BRIEF §4), and a hover style there is a state
+ * that latches after a tap and then will not let go.
+ *
+ * Handed over as a custom property rather than as a rule targeting the
+ * envelope. ArchivedEnvelope belongs to a different CSS Module, so its class
+ * names are renamed at build time and a selector naming one from here would
+ * compile to a class that matches nothing — and reaching past that with a
+ * child selector would set `transform` from outside and drop the seeded lean
+ * the envelope has already put there. The variable composes; a rule replaces.
+ */
+.filed:active {
+  --arc-lift: -2px;
+}
+
+.filed:focus-visible {
+  outline: 1px solid var(--brass-400);
+  outline-offset: 4px;
+  border-radius: var(--radius-sm);
+}
+
+/*
+ * The label, written on the liner under the envelope rather than on it.
+ *
+ * Two lines maximum, then it stops — several of these labels are whole
+ * sentences ("open when you forgot how loved you are") and a drawer where one
+ * item is four lines tall and the next is one is a drawer that has become a
+ * list of search results.
+ */
+.label {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow: hidden;
+
+  color: var(--text-secondary);
+  font-family: var(--font-body);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  text-align: center;
+  text-wrap: balance;
+  /* Ink on wood, in a drawer, out of the lamp. It should be legible and no
+   * more — the envelope is the thing she is looking at. */
+  opacity: 0.72;
+}
+
+/* ---------------------------------------------------------------------
+ * THE DRAWER FRONT.
+ * ------------------------------------------------------------------- */
+
+.face {
+  flex: none;
+  position: relative;
+  height: clamp(30px, 5.4svh, 44px);
+  width: 100%;
+  padding: 0;
+
+  /* Handed back, against the blanket `none` on .drawer. */
+  pointer-events: auto;
+
+  /* A shade lighter than the counter's front panel: it is a separate piece of
+   * timber set into it, and it stands very slightly proud. */
+  background-color: var(--wood-500);
+  border: none;
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+
+  box-shadow:
+    var(--edge-lit-top),
+    var(--edge-lit-bottom),
+    /* The gap around a drawer front that is not quite flush with its carcass. */
+    0 0 0 1px rgba(8, 4, 1, 0.55),
+    0 3px 7px rgba(8, 4, 1, 0.6);
+
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.face::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('../assets/grain-wood.svg');
+  background-size: 70% 100%;
+  opacity: 0.28;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.face:focus-visible {
+  outline: 1px solid var(--brass-300);
+  outline-offset: 3px;
+}
+
+/*
+ * THE PULL — a brass cup handle, the kind screwed to a filing drawer.
+ *
+ * A cup pull is a recess with a lip: dark inside where your fingers go, bright
+ * along the bottom edge where the lamp catches the metal you hook. Built from
+ * two elements and four shadows, no gradient — see tokens.css.
+ */
+.pull {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+
+  width: clamp(46px, 13vw, 62px);
+  height: clamp(15px, 2.6svh, 20px);
+
+  background-color: var(--brass-600);
+  border-radius: var(--radius-sm) var(--radius-sm) 40% 40% / var(--radius-sm) var(--radius-sm) 60%
+    60%;
+  box-shadow: var(--shadow-brass);
+}
+
+/* The hollow of the cup, where the light does not reach. */
+.pullCup {
+  position: absolute;
+  inset: 3px 4px 5px 4px;
+
+  background-color: var(--brass-800);
+  border-radius: var(--radius-sm) var(--radius-sm) 50% 50% / var(--radius-sm) var(--radius-sm) 80%
+    80%;
+  box-shadow:
+    inset 0 3px 5px rgba(8, 4, 1, 0.85),
+    /* The lit lip along the bottom, the part her finger actually hooks. */ 0 1px 0
+      var(--brass-300);
+}
+
+.face:active .pull {
+  /* Pressed. The brass goes down into the wood by a pixel; nothing else. */
+  transform: translate(-50%, calc(-50% + 1px));
+}
+
+/*
+ * The drawer's own Reduce Motion handling is in ArchiveDrawer.tsx, where the
+ * transition lives. The only thing left here is the lift under her finger,
+ * which is a CSS transition and has to be turned off in CSS.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .filed:active {
+    --arc-lift: 0px;
+  }
+}

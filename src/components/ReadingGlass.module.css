@@ -1,0 +1,268 @@
+/*
+ * THE READING GLASS — brass rim, bevelled lens, turned wooden grip.
+ *
+ * The design argument for why this object exists is in ReadingGlass.tsx. What
+ * this file owns is the two things that make it read as glass rather than as a
+ * circular window: the rim has thickness and catches the lamp on one side only,
+ * and the disc over the paper is very slightly warm and very slightly bright,
+ * the way an old uncoated lens is.
+ *
+ * No gradients, per BRIEF §4. Every curve below is layered flat colour and
+ * inset shadow, the same construction as the bell on the counter.
+ */
+
+.glass {
+  position: absolute;
+  z-index: var(--z-atmosphere);
+
+  /*
+   * WHERE IT LIVES WHEN SHE HAS NOT TOUCHED IT.
+   *
+   * Lying on the counter top, in the clear stretch between the dater and the
+   * bell. The counter has three things on it now and they must not be stacked:
+   * the dater has the left end (DateStamp.module.css), the bell has the right
+   * (Counter.module.css), and the drawer has the whole front below.
+   *
+   * That ordering is not arbitrary. Resting the glass on the left put it
+   * directly on top of the dater — so the one object in the room that answers
+   * "when can I take another one" was underneath the object she has to pick up
+   * to find it. Framer drags from here by transform, so this is only ever the
+   * resting place and never fights the drag.
+   *
+   * Sitting slightly proud of the counter's top edge on purpose: an object
+   * lying on a surface overlaps the edge behind it, and that overlap is what
+   * puts it ON the counter instead of level with it.
+   */
+  left: clamp(96px, 28vw, 172px);
+  bottom: calc(var(--counter-height) - clamp(30px, 6svh, 52px));
+
+  /*
+   * Big for a thing on a counter, and it has to be. The lens has to be wider
+   * than a wrapped line of handwriting on the envelope behind it, or she reads
+   * the middle of every line and pans for the ends — see --env-ink-width in
+   * src/data/envelope.ts, which is the other half of this same measurement.
+   */
+  --glass-size: clamp(132px, 36vw, 168px);
+  width: var(--glass-size);
+  height: var(--glass-size);
+
+  /*
+   * NO TRANSFORM HERE, and both halves of that are deliberate.
+   *
+   * Framer owns the transform on a dragging element — it composes translate,
+   * scale and rotate into one string and writes it inline, so anything this
+   * file put here would be overwritten the moment she touched the handle, and
+   * would appear to work perfectly until then.
+   *
+   * The lens is also deliberately never tipped. Tilting the assembly would tilt
+   * the envelope seen through it, and the envelope is lying in a pigeonhole on
+   * a wall — it does not lean because she is holding the glass at an angle. The
+   * handle carries the tilt instead, which is where the life in the object was
+   * going to come from anyway.
+   */
+
+  /*
+   * THE ENTIRE ASSEMBLY IS TRANSPARENT TO A FINGER EXCEPT THE HANDLE.
+   *
+   * This is the rule that lets the glass sit over the wall without becoming an
+   * obstacle: a tap goes through the lens to the pigeonhole behind it, and
+   * `elementFromPoint` at the lens centre returns that pigeonhole rather than
+   * returning the glass to itself. Both of those depend on this line.
+   */
+  pointer-events: none;
+
+  /* It is an object above the wall, so it drops a shadow onto it. */
+  filter: drop-shadow(0 6px 12px rgba(8, 4, 1, 0.6));
+}
+
+/* ---------------------------------------------------------------------
+ * THE LENS — the disc of glass, and what can be seen through it.
+ * ------------------------------------------------------------------- */
+
+.lens {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-round);
+  overflow: hidden;
+
+  /*
+   * Not the wood of the wall behind: this is the dark of a pigeonhole's
+   * interior, which is what she is looking into whenever the glass is over the
+   * wall at all. Over an empty box that is the whole picture, correctly.
+   */
+  background-color: var(--recess-bg);
+
+  /* The bevelled inner edge of the glass where it seats into the rim. */
+  box-shadow:
+    inset 0 2px 5px rgba(8, 4, 1, 0.7),
+    inset 0 0 0 1px rgba(20, 11, 4, 0.5);
+}
+
+/*
+ * THE FIELD OF VIEW.
+ *
+ * A big box behind a small hole, rather than a small box scaled up.
+ *
+ * The obvious way to magnify is `transform: scale()` on the envelope. It is
+ * also wrong here, for a reason worth writing down: a scaled element is
+ * rasterised and then stretched, so the writing — which is 2.5px tall on the
+ * wall — would arrive as 18px of blur, and the entire point of this object is
+ * that she can READ what is under it. Laying out the envelope at its full size
+ * and looking at it through a circular hole means the text is rendered at 18px
+ * and is simply 18px of type. Nothing is resampled.
+ *
+ * 300% of the lens puts the envelope at roughly 310 x 220 — which is, to within
+ * a few pixels, the size of the envelope in her hand during the opening
+ * sequence. That is not a coincidence and it is not tuning: the whole claim
+ * this object makes is that she is seeing the letter as if she were holding it.
+ */
+.field {
+  position: absolute;
+  width: 300%;
+  height: 300%;
+
+  /*
+   * AIMED AT THE WRITING, NOT AT THE ENVELOPE.
+   *
+   * -100% on both axes would centre the envelope in the lens, which is the
+   * obvious thing and the wrong thing: the writing sits high and to the left of
+   * the paper, the way an address does, so centring the paper puts the words
+   * against the top-left of the rim with their ends outside it. A magnifier is
+   * aimed at the thing being read.
+   *
+   * Both offsets fall out of the geometry rather than being nudged into place,
+   * which is why they are written as arithmetic. The field is 3 lens-widths, so
+   * the envelope inside it is 1.5 lens-widths tall and 2.1 wide, and the ink
+   * block's centre sits at about 37% across the paper and 17% down it:
+   *
+   *   across   0.37 x 2.1 = 0.777 from the envelope's left edge, which begins
+   *            0.55 left of the lens centre → 0.227. Short by 0.273.
+   *   down     0.17 x 1.5 = 0.251 from the envelope's top edge, which begins
+   *            0.75 above the field's centre → short by about 0.44.
+   *
+   * So the field moves right by 27% of a lens and down by 44% of one. Change
+   * --env-ink-top, --env-ink-left or --env-ink-width and these two move with
+   * them; nothing else here does.
+   */
+  left: calc(-100% + 27%);
+  top: calc(-100% + 44%);
+}
+
+/*
+ * The lamp on the curve of the glass: one soft crescent at the top left, and
+ * the faint warmth of old uncoated glass across the whole disc. Kept very low
+ * — a lens that whitens the paper under it is a lens she cannot read through.
+ */
+.shine {
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-round);
+  pointer-events: none;
+
+  background-color: rgba(255, 215, 155, 0.045);
+  box-shadow:
+    inset 10px 12px 22px -14px rgba(255, 231, 190, 0.5),
+    inset -14px -16px 30px -18px rgba(8, 4, 1, 0.45);
+}
+
+/* ---------------------------------------------------------------------
+ * THE RIM — a brass ring with thickness.
+ *
+ * Drawn as a ring on top of the lens rather than as a border on it, so the
+ * bright and dark halves can be placed independently of where the glass is.
+ * ------------------------------------------------------------------- */
+
+.rim {
+  position: absolute;
+  inset: -4px;
+  border-radius: var(--radius-round);
+  pointer-events: none;
+
+  border: 4px solid var(--brass-500);
+
+  box-shadow:
+    /* the lamp along the upper left of the ring */ inset 2px 2px 0 -1px var(--brass-300),
+    /* and the underside of it, away from the lamp */ inset -2px -2px 0 -1px var(--brass-700),
+    /* the outer edge, turned away from us all the way round */ 0 0 0 1px rgba(48, 34, 10, 0.8);
+}
+
+/* ---------------------------------------------------------------------
+ * THE HANDLE — brass ferrule, turned wooden grip.
+ *
+ * The only thing on this object that answers to a finger, and therefore the
+ * only thing that can move it. It reaches down and to the right, out of the
+ * assembly's box, which is why the box does not clip.
+ * ------------------------------------------------------------------- */
+
+.handle {
+  position: absolute;
+  top: 96%;
+  left: 50%;
+
+  /* Reset the browser's opinions about buttons. */
+  appearance: none;
+  border: 0;
+  padding: 0;
+  background: none;
+  font: inherit;
+
+  /* The one exception to the assembly's pointer-events: none. */
+  pointer-events: auto;
+  cursor: grab;
+  touch-action: none;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  /*
+   * Angled out from the rim like a real handle, and translated so it hangs off
+   * the bottom of the disc rather than starting at its centre.
+   */
+  transform: translate(-50%, 0) rotate(12deg);
+  transform-origin: 50% 0;
+}
+
+.handle:active {
+  cursor: grabbing;
+}
+
+.handle:focus-visible {
+  outline: var(--border-thin) solid var(--brass-200);
+  outline-offset: 3px;
+  border-radius: var(--radius-sm);
+}
+
+/* The brass collar joining the grip to the ring. */
+.ferrule {
+  width: 13px;
+  height: 11px;
+  background-color: var(--brass-600);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+  box-shadow:
+    inset 1px 0 0 var(--brass-300),
+    inset -1px 0 0 var(--brass-800);
+}
+
+/*
+ * The grip. Wood, turned on a lathe, so it swells in the middle — which is done
+ * here with an elliptical border-radius rather than a shape, and lit from the
+ * left with two inset shadows like every other round thing in this room.
+ */
+.grip {
+  width: 17px;
+  height: 46px;
+  background-color: var(--wood-400);
+  border-radius: 40% 40% 45% 45% / 12% 12% 22% 22%;
+
+  box-shadow:
+    inset 4px 0 7px -3px rgba(255, 201, 141, 0.22),
+    inset -5px 0 9px -3px rgba(8, 4, 1, 0.8),
+    inset 0 -3px 5px -2px rgba(8, 4, 1, 0.7);
+}
+
+/*
+ * Reduce Motion changes nothing about this object. It has no animation of its
+ * own — it moves only while her finger is on it, and that is not motion played
+ * at her, it is the thing she is doing.
+ */

@@ -1,0 +1,248 @@
+/*
+ * ONE SHEET OF PAPER.
+ *
+ * BRIEF §11: large margins, handwriting-inspired typography, ink texture, a
+ * single page held in the hand.
+ *
+ * The thing this file is most careful about is what it does NOT have. No
+ * border. No radius to speak of. No panel background behind the paper. No
+ * header, no footer, no bar. Paper has an edge and a shadow and that is all,
+ * and every extra thing added here would move it one step closer to being a
+ * card in a web page.
+ */
+
+.sheet {
+  position: absolute;
+  left: 50%;
+  /* Sits above the pigeonhole it came out of, which stays visible below. */
+  bottom: calc(var(--page-h) * 0.16);
+  width: var(--page-w);
+  height: var(--page-h);
+  z-index: 4;
+
+  /* Centred with a margin, because Framer Motion owns `transform`. */
+  margin-left: calc(var(--page-w) / -2);
+
+  background-color: var(--letter-paper);
+  /* A cut sheet, not a rounded rectangle. */
+  border-radius: var(--radius-hairline);
+
+  /*
+   * Held, not floating: a tight contact shadow directly beneath it and a
+   * wider soft one further out, with a hairline of lamplight along the top
+   * edge. Warm-tinted throughout — see tokens §4, nothing here is grey.
+   */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 231, 190, 0.5),
+    0 2px 4px rgba(12, 6, 2, 0.4),
+    0 18px 42px rgba(12, 6, 2, 0.55);
+
+  /* The unfold scales it up from its bottom edge. */
+  transform-origin: bottom center;
+
+  touch-action: none;
+  cursor: grab;
+}
+
+.sheet:active {
+  cursor: grabbing;
+}
+
+/*
+ * Ink texture, and the fibre it sank into.
+ *
+ * The grain is the paper's own tooth. It is set in `multiply` so it darkens
+ * the sheet unevenly instead of laying grey dust on top of it, and kept very
+ * low — at full strength this reads as a dirty screen rather than as paper.
+ */
+.sheet::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background-image: url('../assets/grain-paper.svg');
+  background-size: 300px 300px;
+  mix-blend-mode: multiply;
+  opacity: 0.16;
+  border-radius: inherit;
+}
+
+/*
+ * The lamp falling across the sheet: brighter at the top where it faces the
+ * bulb, sinking toward the bottom edge. Done with a shadow rather than a
+ * gradient, because BRIEF §4 rules gradients out of this project entirely.
+ */
+.sheet::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  border-radius: inherit;
+  box-shadow:
+    inset 0 -28px 34px -28px rgba(93, 68, 42, 0.3),
+    inset 0 0 60px rgba(93, 68, 42, 0.09);
+}
+
+/* ---------------------------------------------------------------------
+ * THE FOLD CREASES.
+ * ------------------------------------------------------------------- */
+
+.crease {
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 1px;
+  pointer-events: none;
+  background-color: rgba(93, 68, 42, 0.34);
+  /* A crease is a valley: a dark line with a lit edge just below it. */
+  box-shadow: 0 1px 0 rgba(255, 245, 220, 0.5);
+}
+
+/* ---------------------------------------------------------------------
+ * THE PAGES UNDERNEATH — the whole page affordance, and nothing else.
+ * ------------------------------------------------------------------- */
+
+.understack {
+  position: absolute;
+  /* Peeking out along the right edge and the bottom, as a stack does. */
+  inset: 6px -3px -3px 6px;
+  z-index: -1;
+  pointer-events: none;
+
+  background-color: var(--letter-edge);
+  border-radius: var(--radius-hairline);
+  box-shadow: 0 2px 5px rgba(12, 6, 2, 0.4);
+}
+
+/* ---------------------------------------------------------------------
+ * THE WRITING.
+ *
+ * The margins are the largest single design decision on this page. They are
+ * deliberately wider than a web page would ever use — roughly an eighth of
+ * the sheet on each side — because that ratio is what the eye reads as
+ * "letter" rather than "screen". It costs words per page. Pagination is what
+ * pays for it.
+ * ------------------------------------------------------------------- */
+
+.column {
+  position: absolute;
+  inset: 13% 12% 15% 12%;
+
+  /*
+   * The hard rule, enforced here: hidden, never auto. There is no scrollbar
+   * because there is nothing to scroll — paginate.ts has already guaranteed
+   * the text fits. This is the belt to that braces.
+   */
+  overflow: hidden;
+}
+
+.body,
+.ruler {
+  /*
+   * The ruler and the real column must be typographically identical down to
+   * the last property, or the measurement is a measurement of something else.
+   * They share this block for exactly that reason — nothing here may be set
+   * on one without the other.
+   */
+  font-family: var(--font-letter);
+  font-size: var(--text-base);
+  font-weight: var(--weight-normal);
+  line-height: var(--leading-loose);
+  letter-spacing: var(--tracking-normal);
+  text-align: left;
+
+  /*
+   * `pre-wrap` is what makes the blank lines between paragraphs real without
+   * needing per-paragraph elements — which in turn is what lets pagination
+   * measure a plain string. See normaliseBody() in src/data/paginate.ts for
+   * the un-wrapping that makes this safe.
+   */
+  white-space: pre-wrap;
+  overflow-wrap: break-word;
+  /* Hyphens keep a large text size from tearing holes in a narrow column. */
+  hyphens: auto;
+
+  color: var(--text-on-paper);
+
+  /*
+   * Ink, rather than text. A very slight bleed of the same colour, as though
+   * it had soaked a fraction into the fibre. Kept under a pixel: any more and
+   * it stops looking absorbed and starts looking out of focus.
+   */
+  text-shadow: 0 0 0.4px rgba(34, 23, 9, 0.4);
+}
+
+.body {
+  /*
+   * The manifest's `handwriting` field. Two hands, both fully legible — the
+   * reasoning for not using a script face here is in tokens.css.
+   */
+  transform: skewX(var(--letter-slant));
+  transform-origin: left top;
+}
+
+/*
+ * The ruler. Laid out for real — it has to be, or it would not know how the
+ * text breaks — but painted nowhere and read by nothing.
+ */
+.ruler {
+  position: absolute;
+  top: 0;
+  left: 0;
+  height: auto;
+  visibility: hidden;
+  pointer-events: none;
+  z-index: -1;
+}
+
+/* ---------------------------------------------------------------------
+ * THE PAGE NUMBER.
+ *
+ * Where someone writing a long letter by hand would have put it, in the same
+ * ink, faded. Not a control: it counts pages, it does not turn them.
+ * ------------------------------------------------------------------- */
+
+.folio {
+  position: absolute;
+  right: 12%;
+  bottom: 6%;
+
+  color: var(--ink-500);
+  font-family: var(--font-signature);
+  font-size: var(--text-lg);
+  line-height: 1;
+  opacity: 0.6;
+  pointer-events: none;
+}
+
+/* ---------------------------------------------------------------------
+ * For screen readers only. Never seen, never occupies space.
+ * ------------------------------------------------------------------- */
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* ---------------------------------------------------------------------
+ * A LETTER SHOULD NOT SHRINK ON A LARGER PHONE.
+ *
+ * The sheet is capped in px, so on a big screen the sheet stops growing while
+ * the text stays the same size — which is correct. What is not correct is the
+ * text staying at phone size on a desktop, where the sheet is much further
+ * away from the eye.
+ * ------------------------------------------------------------------- */
+
+@media (min-width: 720px) {
+  .body,
+  .ruler {
+    font-size: var(--text-lg);
+  }
+}

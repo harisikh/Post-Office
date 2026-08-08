@@ -1,0 +1,256 @@
+/*
+ * THE STAGE — the fixed layer a letter is opened on.
+ *
+ * This file owns the geometry that OpeningSequence and Letter both build on,
+ * because the envelope and the page have to agree about how big a held thing
+ * is. Both read the --env-* and --page-* sizes declared here.
+ */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+
+  /*
+   * On iOS, 100vh is the height of the viewport with the browser chrome
+   * *hidden*, which is taller than what she can actually see until she
+   * scrolls — and nothing here scrolls. dvh is the honest number.
+   */
+  height: 100dvh;
+
+  /* ------------------------------------------------------------------
+   * How big a held object is.
+   *
+   * THE ENVELOPE IS LANDSCAPE — 1.4 wide by 1 tall, like real mail.
+   *
+   * This supersedes the phase-4 decision recorded here, which was that the
+   * envelope stayed portrait to match the wall. That reasoning was sound but
+   * its premise was wrong. It assumed the only two options were "portrait
+   * everywhere" or "a different shape in each place", and chose continuity —
+   * correctly, given those two. There is a third option, and it is what a real
+   * sorting frame does: the envelope is landscape everywhere, and on the wall
+   * it is TURNED NINETY DEGREES and stood on its short edge.
+   *
+   * Continuity is therefore fully preserved, and more strongly than before.
+   * The object never changes shape. It changes orientation, and it does so
+   * inside the gesture she is already making — it turns in her hand as she
+   * draws it up out of the slot, so she watches the same envelope become
+   * upright. See the rotation note in OpeningSequence.tsx.
+   *
+   * The knock-on effect was that the pigeonholes were the wrong shape: a frame
+   * that holds mail on edge has openings taller than they are wide, and ours
+   * were square. That is fixed in Pigeonhole.module.css and was the real cause
+   * of the envelope reading as squarish and wedged in.
+   * ---------------------------------------------------------------- */
+
+  --env-w: min(78vw, 320px); /* the long edge */
+  --env-h: calc(var(--env-w) / 1.4); /* the short edge */
+
+  /*
+   * Where the envelope sits while it is still in the box, as the CSS `bottom`
+   * of its unrotated layout box.
+   *
+   * The arithmetic is not decorative. While it is in the slot the envelope is
+   * rotated ninety degrees about its own centre, so the box CSS lays out
+   * (--env-w wide, --env-h tall) occupies (--env-h wide, --env-w tall) on
+   * screen. Its visible bottom is therefore (--env-w - --env-h) / 2 BELOW its
+   * laid-out bottom, and positioning it as if it were unrotated would bury
+   * most of it under the screen edge. Solving for a heel that sits 8% of the
+   * long edge below the bottom of the screen gives the expression below.
+   *
+   * The travel up to her hand is computed from the measured size in
+   * OpeningSequence.tsx, not from here: a drag needs real pixels.
+   */
+  --env-slot-bottom: calc(var(--env-w) * 0.42 - var(--env-h) / 2);
+
+  --page-w: min(84vw, 344px);
+  --page-h: min(62dvh, 486px);
+
+  /* No text selection, no callout menus, no magnifier on a long press. */
+  -webkit-touch-callout: none;
+
+  /* A new stacking and compositing context, so nothing here disturbs the room. */
+  isolation: isolate;
+}
+
+.stage:focus {
+  outline: none;
+}
+
+/* ---------------------------------------------------------------------
+ * THE ROOM GOING QUIET.
+ *
+ * Warm, not neutral, and heaviest at the edges — the lamp narrowing to what
+ * she is holding rather than a dialog dropping a sheet of grey over a page.
+ * There is no blur: see the note in LetterStage.tsx about what a
+ * backdrop-filter would cost with 120 pigeonholes behind it.
+ * ------------------------------------------------------------------- */
+
+.dim {
+  position: absolute;
+  inset: 0;
+  background-color: rgba(12, 7, 3, 0.72);
+  box-shadow: var(--shadow-vignette);
+}
+
+/* ---------------------------------------------------------------------
+ * THE PIGEONHOLE, SLID OUT, AT THE BOTTOM OF THE STAGE.
+ *
+ * Cut off by the bottom edge of the screen on purpose. It is not a picture of
+ * a box, it is the near edge of one — the part you would actually see if you
+ * had just pulled a drawer toward you and were looking down into it.
+ * ------------------------------------------------------------------- */
+
+.slot {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  /*
+   * Taller and wider than the envelope standing in it, so there is dark box
+   * visible above and to both sides. Without that margin of shadow the
+   * envelope just sits on a lip and the depth never reads — it has to be
+   * plainly *inside* something, or lifting it out is not a thing she can see
+   * herself doing.
+   */
+  /*
+   * Sized against the envelope AS IT STANDS IN THE SLOT, which is on its short
+   * edge — so the box is --env-h wide and --env-w tall, and these two are the
+   * other way round from what they were when the envelope was portrait.
+   */
+  width: calc(var(--env-h) * 1.5);
+  height: calc(var(--env-w) * 0.9);
+  /* Centred with a margin, not a transform: Framer Motion owns `transform`. */
+  margin-left: calc(var(--env-h) * -0.75);
+  z-index: 1;
+
+  /*
+   * The carcass of the box — actual wood, not just a darker hole.
+   *
+   * The first version of this was only a dark interior, and it disappeared:
+   * --recess-bg against a dimmed room is very nearly the same value, so the
+   * box had no edges and the envelope read as floating at the bottom of the
+   * screen next to two brown rectangles. What makes a recess legible is the
+   * lit timber around it, exactly as on the wall.
+   */
+  background-color: var(--wood-700);
+  box-shadow:
+    var(--edge-lit-top),
+    0 -10px 26px rgba(8, 4, 1, 0.8);
+}
+
+/* The dark inside of the box, behind the envelope, framed by that timber. */
+.slotBack {
+  position: absolute;
+  /* Leaves the frame showing: a top rail and two side walls. */
+  inset: 9px 13px 0 13px;
+
+  background-color: var(--recess-bg);
+  box-shadow:
+    inset 0 10px 20px rgba(8, 4, 1, 0.92),
+    inset 0 0 26px rgba(8, 4, 1, 0.8),
+    /* the shadow the frame's top rail throws down into the box */ 0 1px 0
+      rgba(255, 201, 141, 0.09);
+}
+
+/*
+ * The front lip of the box, drawn OVER the envelope.
+ *
+ * This is what makes the envelope read as being *in* something rather than
+ * in front of it, and it is the same trick the wall pigeonhole plays with its
+ * number plate. It also means the envelope can be dragged freely upward
+ * without being clipped by an overflow — it simply passes in front of a lip
+ * that stops where the lip stops.
+ */
+.slotLip {
+  position: absolute;
+  /*
+   * A lip, not a wall. It only has to cover the heel of the envelope and
+   * carry the number plate — any taller and this becomes a large flat slab of
+   * bright timber across the bottom of the screen, which is the brightest
+   * thing in a room whose whole character is that nothing is brighter than
+   * the bulb (see tokens.css §1).
+   */
+  inset: 73% 0 0 0;
+  z-index: 3;
+
+  /* A shade below --surface-wood: this face is angled away from the lamp. */
+  background-color: var(--wood-600);
+  box-shadow:
+    var(--edge-lit-top),
+    0 -6px 14px rgba(8, 4, 1, 0.7);
+}
+
+/* ---------------------------------------------------------------------
+ * THE DRAWER'S FRONT — the same lip, wearing different hardware.
+ *
+ * Once the page is in her hands the box below her stops being the pigeonhole
+ * she took the letter from and becomes the drawer it now lives in. The two are
+ * the same object here on purpose: same width, same height, same dark
+ * interior, same shadow. A drawer that arrived as a differently-shaped thing
+ * would be a scene change, and there is no scene change — she is standing in
+ * the same place, holding the same letter, and only what it belongs to has
+ * moved.
+ *
+ * So exactly two things differ: the timber is a shade lighter, because a
+ * drawer front is a separate piece of wood set into a carcass rather than the
+ * carcass itself; and the brass is a cup pull instead of a number plate.
+ * ------------------------------------------------------------------- */
+
+.drawerLip {
+  background-color: var(--wood-500);
+}
+
+/*
+ * The cup pull, at hand scale. Same construction as the one on the counter
+ * (ArchiveDrawer.module.css): a recess with a lit lip along the bottom, built
+ * from flat colour and shadow, no gradient.
+ */
+.drawerPull {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  transform: translateX(-50%);
+
+  width: clamp(52px, 15vw, 70px);
+  height: clamp(16px, 2.8svh, 22px);
+
+  background-color: var(--brass-600);
+  border-radius: var(--radius-sm) var(--radius-sm) 40% 40% / var(--radius-sm) var(--radius-sm) 60%
+    60%;
+  box-shadow: var(--shadow-brass);
+}
+
+.drawerPullCup {
+  position: absolute;
+  inset: 3px 5px 5px 5px;
+
+  background-color: var(--brass-800);
+  border-radius: var(--radius-sm) var(--radius-sm) 50% 50% / var(--radius-sm) var(--radius-sm) 80%
+    80%;
+  box-shadow:
+    inset 0 3px 5px rgba(8, 4, 1, 0.85),
+    0 1px 0 var(--brass-300);
+}
+
+/* The same brass plate she tapped on the wall, at hand scale. */
+.slotPlate {
+  position: absolute;
+  top: var(--space-2);
+  left: 50%;
+  transform: translateX(-50%);
+
+  min-width: 4ch;
+  padding: 2px var(--space-3);
+
+  background-color: var(--brass-400);
+  border-radius: var(--radius-hairline);
+  box-shadow: var(--shadow-brass);
+
+  color: var(--text-on-brass);
+  font-family: var(--font-plate);
+  font-size: var(--text-sm);
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.06em;
+  text-align: center;
+  text-shadow: 0 1px 0 rgba(232, 205, 139, 0.5);
+}

@@ -1,0 +1,532 @@
+/*
+ * THE ENVELOPE ON THE WALL — a piece of mail standing on edge in a box.
+ *
+ * ---------------------------------------------------------------------------
+ * IT IS LANDSCAPE, AND IT IS TURNED ON ITS SIDE.
+ *
+ * A postal envelope is wider than it is tall. This one is 1.4:1, and it stays
+ * 1.4:1 everywhere — on the wall it is not squashed into a portrait box, it is
+ * ROTATED ninety degrees and stood on its short edge, exactly as mail stands
+ * in a sorting frame. The flap seam runs vertically and the apex points to the
+ * side. She turns it back the right way up as she lifts it out, and watches it
+ * turn (OpeningSequence.tsx). The object never changes shape; only which way
+ * up it is.
+ *
+ * The consequence, and it matters for every shadow below: THE ENVELOPE'S OWN
+ * AXES ARE NOT THE ROOM'S AXES. Under rotate(90deg), the element's local +x
+ * points down in the room and its local +y points left. So the lamp — which
+ * hangs above and slightly in front — arrives from local (+x, -y) here, and
+ * from local (+x, +y) in her hand where nothing is rotated.
+ *
+ * That is why --lamp exists. Geometry is shared between the two sizes and
+ * comes from src/data/envelope.ts; LIGHTING is local, because lighting belongs
+ * to the place the envelope is standing, not to the envelope. Flipping one
+ * sign here is the whole difference, and getting it wrong lights the paper
+ * from the floor.
+ *
+ * ---------------------------------------------------------------------------
+ * THE QUIET DIFFERENCE BETWEEN SEALED AND READY.
+ *
+ * BRIEF §9 needs the two tellable apart at a glance, without a glow, a pulse,
+ * a badge, or a colour that shouts. So the difference is entirely one of
+ * position and light, which is how you would actually tell in a real post
+ * office:
+ *
+ *   SEALED  pushed back into the slot. Smaller in the opening, sitting high
+ *           under the overhang, so the box's own shadow falls across it. The
+ *           paper is the same paper — it is simply not in the light.
+ *
+ *   READY   dropped forward to the mouth of the slot. Larger in the opening,
+ *           its uppermost edge catching the lamp as a single hairline, and
+ *           casting a shadow down onto the shelf it is standing on, which is
+ *           what tells the eye it is proud of the recess rather than flush.
+ *
+ * There is no third signal. The ready envelopes should feel *found* rather
+ * than advertised.
+ *
+ * ---------------------------------------------------------------------------
+ * WHAT IS DELIBERATELY MISSING HERE.
+ *
+ * The hand envelope has fibre texture, a crease line down every fold, and a
+ * lit rim on the wax. None of that is here. At roughly 30 x 43 device pixels
+ * those are all sub-pixel — they would cost 120 boxes' worth of paint to
+ * render nothing. This is detail SIMPLIFIED with size, which is allowed. What
+ * is not allowed is detail that CONTRADICTS: every plane, seam, colour and
+ * silhouette below is cut from the same variables the hand envelope uses.
+ */
+
+.envelope {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+
+  /*
+   * SIZED FROM THE LONG EDGE, WHICH AFTER THE ROTATION IS THE VERTICAL ONE.
+   *
+   * So it has to be measured against the HEIGHT of the box, and a percentage
+   * width resolves against a width. Hence the indirection: set the short edge
+   * as a fraction of the box's height, and let aspect-ratio derive the long
+   * one from it. The long edge then lands at exactly --env-width of the box's
+   * height, which is what leaves dark air above and below it.
+   *
+   * This is also why --env-width is a bare number rather than a percentage.
+   * The same fraction sizes the envelope in her hand, where nothing is
+   * rotated and it multiplies a width instead — one number, one object.
+   */
+  height: calc(var(--env-width) * 100% / 1.4);
+  aspect-ratio: 1.4;
+
+  /*
+   * Set by the two states below, as fractions of the envelope's own short
+   * edge. Kept as variables so the resting transform is written once — the
+   * refusal keyframes have to restate it in full, and every extra term in it
+   * is another chance for the two to drift apart.
+   */
+  --env-shift: 0%;
+  --env-scale: 1;
+
+  transform: translate(-50%, -50%) translateY(calc(var(--env-lift) + var(--env-shift)))
+    rotate(calc(90deg + var(--env-tilt))) scale(var(--env-scale));
+
+  /*
+   * The lamp, in the envelope's own axes. See the note at the top of the file.
+   * Local +x is down in the room, local -y is left.
+   */
+  --lamp: 1px -1px;
+  --lamp-away: -1px 1px;
+
+  /* ------------------------------------------------------------------
+   * THE FOUR PLANES OF A FOLDED ENVELOPE.
+   *
+   * Every seam on the back of an envelope is a boundary between two pieces of
+   * paper lying at slightly different angles to the lamp. So the seams are not
+   * drawn as lines — they are the edges where these four values meet, which is
+   * both cheaper and what actually happens. Ordered by how much light each
+   * plane catches: the top flap is nearest the bulb, the exposed back panel is
+   * furthest inside the fold.
+   * ---------------------------------------------------------------- */
+
+  --plane-flap: var(--env-paper);
+  --plane-bottom: color-mix(in srgb, var(--env-paper) 90%, var(--wood-900));
+  --plane-side: color-mix(in srgb, var(--env-paper) 79%, var(--wood-900));
+  --plane-back: var(--env-fold);
+
+  background-color: var(--plane-back);
+  border-radius: var(--radius-hairline);
+
+  /*
+   * The twine runs past both edges and is cut off by them, which is what makes
+   * it read as going *around* the envelope rather than being painted on the
+   * front. Safe here because nothing else on the wall envelope overhangs —
+   * unlike the hand envelope, whose seal swings out past the edge when the
+   * flap lifts, which is why that one clips the twine separately.
+   */
+  overflow: hidden;
+
+  /*
+   * THE ENVELOPE MEASURES ITSELF, so the writing on it can be sized in the
+   * envelope's own units rather than in pixels somebody picked per breakpoint.
+   *
+   * This is what makes one .ink element correct at both sizes. `cqh` is one
+   * percent of this box's height, so the line is the same fraction of the paper
+   * whether the paper is 33px tall in a pigeonhole or 220px tall under the
+   * glass — which is the only way the two can be the same piece of writing
+   * rather than two stylesheets that currently agree.
+   *
+   * Sizing the text off the *height* rather than the width is deliberate: the
+   * height is the short edge, and the short edge is what a line of handwriting
+   * on a real envelope is scaled against.
+   *
+   * Cheap at 120 boxes. `container-type: size` implies layout and style
+   * containment, which is a saving here rather than a cost — this element's own
+   * size is already fully determined by the two rules above it, so nothing
+   * inside it can affect it and the browser is now allowed to know that.
+   */
+  container-type: size;
+}
+
+/* ---------------------------------------------------------------------
+ * THE TWO SIDE FLAPS, folded in first.
+ *
+ * Pseudo-elements rather than spans purely for cost: 120 boxes on a phone, and
+ * these two are the most skippable nodes in the tree. Their apexes are seeded
+ * independently — a hand-folded envelope is never symmetrical, and that
+ * mismatch is most of what stops the shape reading as a vector graphic.
+ * ------------------------------------------------------------------- */
+
+.envelope::before,
+.envelope::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--plane-side);
+}
+
+.envelope::before {
+  clip-path: var(--env-clip-side-l);
+}
+
+.envelope::after {
+  clip-path: var(--env-clip-side-r);
+}
+
+/* The bottom flap, folded up over the two side flaps. */
+.bottomFlap {
+  position: absolute;
+  inset: 0;
+  background-color: var(--plane-bottom);
+  clip-path: var(--env-clip-bottom);
+}
+
+/* And the top flap, folded down over everything and sealed. */
+.flap {
+  position: absolute;
+  inset: 0;
+  background-color: var(--plane-flap);
+  clip-path: var(--env-clip-flap);
+}
+
+/* ---------------------------------------------------------------------
+ * THE WRITING ON THE FACE — Heart Letters only.
+ *
+ * BRIEF §5.2 wants her to read the situation and choose. The hard part is that
+ * this must be true without the wall becoming a list she scans.
+ *
+ * THE RESOLUTION IS SCALE, NOT MECHANISM. This is one line of handwriting at
+ * its real size on a real envelope — which means that in a pigeonhole, at
+ * roughly 33px of paper, it is about two and a half pixels tall. That is
+ * legible as INK and illegible as WORDS, and both halves of that are load
+ * bearing:
+ *
+ *   - illegible as words is what stops 120 boxes turning into a directory. She
+ *     cannot read the wall at a glance, so she does not scan it, so it stays a
+ *     wall of mail rather than a menu with a wood-grain background.
+ *
+ *   - legible as ink is what makes it mail at all. An envelope with marks on
+ *     the front is addressed; an envelope without them is blank stationery. The
+ *     marks are the difference between a sorting frame and a shelf of paper.
+ *
+ * She reads it with the glass (ReadingGlass.tsx), which is where the same
+ * element lands at about 18px — the size it would be if she were holding the
+ * envelope. Nothing is duplicated, nothing is revealed on tap, and the letter
+ * never leaves its box to tell her what it says.
+ *
+ * Sized in cqh — a percentage of the envelope's own short edge — which is what
+ * makes both of those the same sentence rather than two.
+ * ------------------------------------------------------------------- */
+
+.ink {
+  position: absolute;
+  top: var(--env-ink-top);
+  left: var(--env-ink-left);
+  width: var(--env-ink-width);
+
+  /*
+   * A hand does not rule a guide line first. Seeded per letter, so five Heart
+   * Letters sitting in one column of the wall do not line up with each other —
+   * which is the single thing that would give the game away and turn the wall
+   * into a table.
+   */
+  transform: rotate(var(--env-ink-angle));
+  transform-origin: 0 50%;
+
+  font-family: var(--font-signature);
+  /*
+   * 8% of the short edge. Chosen from the top: this is roughly how large a
+   * person's handwriting actually is relative to an envelope, and once that is
+   * fixed, everything else — unreadable on the wall, readable under the glass —
+   * follows from it rather than being decided separately.
+   */
+  font-size: 7.5cqh;
+  line-height: 1.3;
+  /*
+   * A script face at this size wants a little air between the letters; Snell
+   * in particular sets very tightly and closes up its own loops without it.
+   */
+  letter-spacing: 0.012em;
+  text-wrap: balance;
+
+  /*
+   * Ink soaks into paper rather than sitting on it, so the paper shows through.
+   * The alpha is seeded, because two letters written months apart were not
+   * written with the same pen at the same pressure.
+   */
+  color: color-mix(in srgb, var(--ink-900) calc(var(--env-ink-alpha) * 100%), transparent);
+
+  /*
+   * The envelope is decoration; the words are said properly by the pigeonhole's
+   * own label. Nothing here should be selectable or hittable — she is looking
+   * at a drawing of an envelope, and dragging a text selection out of it would
+   * end that immediately.
+   */
+  pointer-events: none;
+  user-select: none;
+}
+
+/* ---------------------------------------------------------------------
+ * UPRIGHT — the envelope held rather than filed. Used only by the glass.
+ *
+ * Identical to the resting transform below, minus the ninety degrees. The
+ * seeded lean survives, because that lean is a property of the envelope and not
+ * of the shelf it is standing in.
+ * ------------------------------------------------------------------- */
+
+.upright {
+  transform: translate(-50%, -50%) translateY(calc(var(--env-lift) + var(--env-shift)))
+    rotate(var(--env-tilt)) scale(var(--env-scale));
+
+  /*
+   * And the lamp moves with it — see the note at the top of this file. Turning
+   * the envelope upright turns its local axes back into the room's, so the
+   * light now arrives from local (+x, +y). Leaving this alone would light the
+   * wax and every fold from underneath, which is the one mistake that would
+   * make the glass look like a different drawing of the same envelope instead
+   * of the same envelope, held.
+   */
+  --lamp: 1px 1px;
+  --lamp-away: -1px -1px;
+}
+
+/* ---------------------------------------------------------------------
+ * THE TWINE — wound round the envelope, not drawn across it.
+ *
+ * Pale linen, never dark: waxed twine is the palest thing on the object after
+ * the paper itself, and the previous near-black line read as a crack in the
+ * paper rather than as string lying on top of it.
+ *
+ * The sag is real geometry, not a decoration. The element is a box with only
+ * its bottom border drawn and an elliptical radius on that corner pair, which
+ * bows the line downward between the two points it is anchored at. A tight
+ * wrap and a loose one are the same element with a different height, so the
+ * slack can be seeded per letter.
+ * ------------------------------------------------------------------- */
+
+.twine {
+  position: absolute;
+  /* Past both edges, so the box above cuts it off where it turns the corner. */
+  left: -4%;
+  right: -4%;
+  top: var(--env-twine-y);
+  height: var(--env-twine-sag);
+
+  border-bottom: 1px solid var(--twine);
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+
+  /*
+   * The shadow the string casts on the paper under it. This is doing more work
+   * than it looks: it is what keeps the twine legible against every paper in
+   * the palette, including the kraft one it is nearly the same value as.
+   */
+  box-shadow: var(--lamp-away) 0 rgba(8, 4, 1, 0.3);
+
+  --twine: color-mix(in srgb, #e6dcc2 74%, var(--wood-800));
+}
+
+/* The knot, sitting ON the envelope where she can see it. */
+.twine::after {
+  content: '';
+  position: absolute;
+  left: var(--env-twine-knot);
+  /*
+   * Sized off its WIDTH, with aspect-ratio squaring it. A percentage height
+   * here would be a percentage of the twine's own box, which is only as tall
+   * as the sag — one or two pixels — so the knot came out at a fraction of a
+   * pixel and never drew at all. Anchored to the bottom border, because that
+   * border is the string.
+   */
+  bottom: -2px;
+  width: 7%;
+  aspect-ratio: 1;
+
+  background-color: var(--twine);
+  border-radius: var(--radius-round);
+  box-shadow: var(--lamp-away) 0 rgba(8, 4, 1, 0.45);
+}
+
+/* ---------------------------------------------------------------------
+ * THE WAX.
+ *
+ * Poured, not printed. The outline is eight unequal radii seeded from the
+ * letter id; on top of that it gets the three things that separate a blob of
+ * wax from a red circle: a dribble that ran before it set, a rim that is
+ * thinner and darker than the middle, and the dished impression left by
+ * whatever was pressed into it.
+ * ------------------------------------------------------------------- */
+
+.wax {
+  position: absolute;
+  top: calc(var(--env-flap) - var(--env-wax-size) / 2);
+  left: calc(var(--env-apex-top) + var(--env-wax-offset));
+  width: var(--env-wax-size);
+  aspect-ratio: 1;
+  margin-left: calc(var(--env-wax-size) / -2);
+  z-index: 2;
+
+  background-color: var(--env-wax);
+  border-radius: var(--env-wax-outline);
+
+  box-shadow:
+    /* raised toward the lamp */ inset var(--lamp) 0 rgba(255, 201, 141, 0.26),
+    /* and pooled dark on the side away from it */ inset var(--lamp-away) 0 rgba(8, 4, 1, 0.5),
+    /* the thin rim, squeezed out proud all the way round */ inset 0 0 0 1px rgba(8, 4, 1, 0.2),
+    /* sitting on the paper, not printed into it */ var(--lamp-away) 1px rgba(8, 4, 1, 0.5);
+}
+
+/* The dribble that ran before it set. Some seals have almost none. */
+.wax::before {
+  content: '';
+  position: absolute;
+  top: 62%;
+  left: calc(50% + var(--env-wax-drip-x));
+  width: 34%;
+  height: var(--env-wax-drip);
+
+  background-color: var(--env-wax);
+  border-radius: 40% 60% 50% 50% / 20% 20% 80% 80%;
+  transform: translateX(-50%);
+}
+
+/* The impression: a shallow dish, so the middle sits below the rim. */
+.wax::after {
+  content: '';
+  position: absolute;
+  inset: 26%;
+
+  border-radius: var(--env-wax-outline);
+  transform: rotate(var(--env-wax-press));
+  box-shadow:
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.34),
+    inset var(--lamp) 0 rgba(255, 201, 141, 0.14);
+}
+
+/* ---------------------------------------------------------------------
+ * SEALED — set back, out of the light.
+ * ------------------------------------------------------------------- */
+
+.sealed {
+  /* Higher in the box, and smaller because it is further from her eye. */
+  --env-shift: -16%;
+  --env-scale: 0.9;
+
+  /*
+   * The same paper, mixed toward the darkest wood in the palette: this is what
+   * that colour looks like standing at the back of an unlit box. It is a
+   * lighting change, not a colour change, which is why it reads as quiet.
+   *
+   * Mixed far less than it used to be. Past about 60% the paper crosses down
+   * through the value of the wood itself and the envelope stops being a pale
+   * object in a dark box — it dissolves into the shelf, which was most of why
+   * paper and wood read as the same brown. A Time Letter has to be plainly
+   * *there* for months before it opens: BRIEF §5.1 says the waiting is the
+   * point, and she cannot wait for an envelope she cannot see. The distinction
+   * is carried by how far back it sits, not by hiding it.
+   */
+  --env-paper: color-mix(in srgb, var(--env-paper-base) 76%, var(--wood-950));
+  --env-fold: color-mix(in srgb, var(--env-fold-base) 72%, var(--wood-950));
+  --env-wax: color-mix(in srgb, var(--env-wax-base) 78%, var(--wood-950));
+
+  /* The overhang's shadow falling across it — from above, so local +x. */
+  box-shadow: inset 3px 0 5px rgba(8, 4, 1, 0.55);
+}
+
+/* ---------------------------------------------------------------------
+ * READY — forward at the mouth, in the lamp.
+ * ------------------------------------------------------------------- */
+
+.ready {
+  /*
+   * Just above centre, not below it. The brass plate is screwed across the
+   * front lip and the envelope is tucked behind it, which is right — but at a
+   * lower resting height the plate covered a sixth of the paper and the
+   * envelope read as short and cut off rather than as standing in a box.
+   */
+  --env-shift: -2%;
+  --env-scale: 1;
+
+  --env-paper: var(--env-paper-base);
+  --env-fold: var(--env-fold-base);
+  --env-wax: var(--env-wax-base);
+
+  box-shadow:
+    /*
+     * The cut edge of the paper along the top, catching the lamp. This one
+     * hairline is the whole of the envelope's thickness at this size — it is
+     * what stops the shape reading as a hole in the shelf shaped like an
+     * envelope.
+     */
+    inset 1px 0 0 rgba(255, 215, 155, 0.34),
+    /* the darker cut edge everywhere else */ inset 0 0 0 1px rgba(8, 4, 1, 0.16),
+    /* and the shadow it drops onto the shelf it stands on */ 3px 0 4px rgba(8, 4, 1, 0.6);
+}
+
+/* ---------------------------------------------------------------------
+ * REFUSAL — what a sealed envelope does when she taps it.
+ *
+ * BRIEF §5.1 is explicit that a Time Letter is meant to be seen, and wanted,
+ * for months before it opens. So she is going to tap it. Repeatedly. On
+ * purpose. That tap is not a mistake to be corrected, it is her checking, and
+ * the answer has to be gentle enough that checking again tomorrow still feels
+ * fine.
+ *
+ * So there is no error, no toast, no wording. The envelope simply does not
+ * come: it jolts a little in the slot as if it caught on something, then
+ * settles back exactly where it was. That is the entire message. Nothing
+ * "not yet" — a real envelope in a real box would not explain itself either.
+ *
+ * The rotation and travel are deliberately tiny. This must read as a thing
+ * refusing to move, not as a thing shaking its head at her.
+ * ------------------------------------------------------------------- */
+
+.refusing {
+  animation: refuse var(--dur-slow) var(--ease-standard);
+}
+
+@keyframes refuse {
+  /*
+   * Every keyframe restates the full resting transform. It has to: the base
+   * transform carries the seeded tilt, the slip in the slot, the state's shift
+   * and scale, and the ninety-degree turn. An animation that only wrote a
+   * nudge would throw all of those away for its duration and the envelope
+   * would visibly flip flat before it jumped sideways.
+   */
+  0%,
+  100% {
+    transform: translate(-50%, -50%) translateY(calc(var(--env-lift) + var(--env-shift)))
+      rotate(calc(90deg + var(--env-tilt))) scale(var(--env-scale));
+  }
+
+  /* Caught. It starts to come, and does not. */
+  22% {
+    transform: translate(-50%, -50%) translateY(calc(var(--env-lift) + var(--env-shift) - 4%))
+      rotate(calc(90deg + var(--env-tilt) + 0.5deg)) scale(var(--env-scale));
+  }
+
+  /* Drops back, slightly past where it was, the way a held thing does. */
+  55% {
+    transform: translate(-50%, -50%) translateY(calc(var(--env-lift) + var(--env-shift) + 1.4%))
+      rotate(calc(90deg + var(--env-tilt) - 0.3deg)) scale(var(--env-scale));
+  }
+}
+
+/*
+ * Reduce Motion does not mean no answer. If this collapsed to nothing she
+ * would tap a sealed envelope and get silence, which reads as a broken site
+ * rather than a closed one. So the refusal survives; it just stops travelling
+ * and becomes a single soft settle in place.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .refusing {
+    animation: refuse-still var(--dur-normal) var(--ease-settle);
+  }
+
+  @keyframes refuse-still {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    40% {
+      opacity: 0.72;
+    }
+  }
+}

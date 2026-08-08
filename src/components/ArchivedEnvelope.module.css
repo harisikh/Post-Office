@@ -1,0 +1,352 @@
+/*
+ * AN OPENED ENVELOPE, AT REST IN THE DRAWER.
+ *
+ * Same pattern, same folds, same wax, same crack line as the wall and the hand
+ * — all of it arriving as variables from src/data/envelope.ts. See the note at
+ * the top of ArchivedEnvelope.tsx for what may and may not differ.
+ *
+ * ---------------------------------------------------------------------------
+ * WHAT "WORN" ACTUALLY MEANS HERE.
+ *
+ * BRIEF §12 asks for slightly worn paper, and the temptation is to reach for a
+ * sepia filter or a stack of grunge overlays. That would be costume. Paper that
+ * has been handled does four specific things, and this file does exactly those
+ * four and stops:
+ *
+ *   1. It DULLS. Not darkens — a letter in a closed drawer is out of the lamp,
+ *      so the whole object loses contrast rather than losing brightness. The
+ *      planes move toward each other, which is what makes the folds go soft.
+ *   2. It CREASES. One crease, across one corner, from being carried.
+ *   3. Its EDGES ROUND OFF. A hairline more radius than the crisp one on the
+ *      wall, and a softer cut edge.
+ *   4. It STOPS CATCHING THE LIGHT. The lit top hairline that makes a Ready
+ *      envelope look proud and new is absent here. That single missing line is
+ *      most of the difference at a glance.
+ *
+ * The lamp is up and to the left, as in her hand — nothing here is rotated.
+ */
+
+.envelope {
+  position: relative;
+  display: block;
+
+  /*
+   * The seeded size variation applies here exactly as it does in the other two
+   * places: --env-width is a bare fraction, and it multiplies the space the
+   * furniture gives the object. --arc-w is set by the drawer.
+   */
+  width: calc(var(--arc-w) * var(--env-width));
+  aspect-ratio: 1.4;
+
+  /*
+   * Lying flat in a tray, so only the seeded lean survives — halved, because a
+   * stack of filed mail settles straighter than mail standing on edge.
+   *
+   * --arc-lift is how the drawer picks this envelope up under her finger. It
+   * is a variable rather than the drawer overriding `transform` directly,
+   * because `transform` is one property: a rule setting it from outside would
+   * silently drop the seeded lean, and every envelope in the drawer would snap
+   * square the moment she touched it. A custom property crosses the module
+   * boundary; a class name does not.
+   */
+  --arc-lift: 0px;
+  transform: rotate(calc(var(--env-tilt) / 2)) translateY(var(--arc-lift));
+  transition: transform var(--dur-quick) var(--ease-paper);
+
+  /* The lamp in the envelope's own axes. Unrotated, so: up and left. */
+  --lamp: 1px 1px;
+  --lamp-away: -1px -1px;
+
+  /* ------------------------------------------------------------------
+   * THE FOUR PLANES, DULLED.
+   *
+   * Identical construction to the wall and the hand, then every one of them
+   * mixed toward the drawer's own darkness. The mix is applied to the BASE
+   * colours rather than to the finished planes so the relationship between the
+   * four is preserved — they all move together, which is what makes this read
+   * as one object in shadow rather than as four separately faded pieces.
+   * ---------------------------------------------------------------- */
+
+  --env-worn: color-mix(in srgb, var(--env-paper-base) 84%, var(--wood-800));
+  --env-worn-fold: color-mix(in srgb, var(--env-fold-base) 84%, var(--wood-800));
+
+  --plane-flap: var(--env-worn);
+  --plane-bottom: color-mix(in srgb, var(--env-worn) 92%, var(--wood-900));
+  --plane-side: color-mix(in srgb, var(--env-worn) 84%, var(--wood-900));
+  --plane-back: var(--env-worn-fold);
+
+  background-color: var(--plane-back);
+
+  /* Rounded off by handling — one step up from the wall's hairline. */
+  border-radius: var(--radius-sm);
+
+  /*
+   * Note what is NOT in this list: the lit top hairline. A Ready envelope on
+   * the wall has `inset 1px 0 0 rgba(255,215,155,.34)` catching the lamp on
+   * its cut edge, and that is the single strongest signal that a piece of
+   * paper is crisp and new. Its absence is doing more work here than anything
+   * this file adds.
+   */
+  box-shadow:
+    inset 0 0 0 1px rgba(8, 4, 1, 0.18),
+    0 1px 3px rgba(8, 4, 1, 0.55);
+}
+
+/* The two side flaps, folded in first. Pseudo-elements, as on the wall. */
+.envelope::before,
+.envelope::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-color: var(--plane-side);
+}
+
+.envelope::before {
+  clip-path: var(--env-clip-side-l);
+}
+
+.envelope::after {
+  clip-path: var(--env-clip-side-r);
+}
+
+/* The bottom flap, folded up over the two side flaps. */
+.bottomFlap {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  background-color: var(--plane-bottom);
+  clip-path: var(--env-clip-bottom);
+}
+
+/*
+ * The top flap.
+ *
+ * Still closed. She lifted it once, and paper that has been creased open and
+ * pressed shut again lies back down — it does not stay standing up. What
+ * remains is the crease itself, which is the darker line along the fold below.
+ */
+.flap {
+  position: absolute;
+  inset: 0;
+  z-index: 2;
+  background-color: var(--plane-flap);
+  clip-path: var(--env-clip-flap);
+}
+
+/* ---------------------------------------------------------------------
+ * THE SEAL, BROKEN, AT REST.
+ *
+ * The same blob, cut into the same two halves along the same seeded crack, and
+ * left where they came to rest — the offsets below are the settled positions,
+ * not an animation's end state. There is no transition on these on purpose:
+ * the seal is not breaking, it broke.
+ *
+ * Both halves live here rather than one riding the flap, because in the drawer
+ * the flap is closed again and the two halves have come back together into
+ * roughly the shape of one broken seal. Their parting is smaller than it is at
+ * the moment of the break for the same reason.
+ * ------------------------------------------------------------------- */
+
+.wax {
+  position: absolute;
+  /* The 0.7 is the aspect ratio correction — see OpeningSequence.module.css. */
+  top: calc(var(--env-flap) - var(--env-wax-size) * 0.7);
+  left: calc(var(--env-apex-top) + var(--env-wax-offset));
+  width: var(--env-wax-size);
+  aspect-ratio: 1;
+  margin-left: calc(var(--env-wax-size) / -2);
+  z-index: 3;
+
+  /* Dulled with the rest of the object — old wax goes matt and loses its red. */
+  background-color: color-mix(in srgb, var(--env-wax-base) 82%, var(--wood-800));
+  border-radius: var(--env-wax-outline);
+
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 201, 141, 0.16),
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.5),
+    inset 0 0 0 1px rgba(8, 4, 1, 0.22);
+}
+
+/* The dished impression, still readable. */
+.wax::after {
+  content: '';
+  position: absolute;
+  inset: 26%;
+  border-radius: var(--env-wax-outline);
+  transform: rotate(var(--env-wax-press));
+  box-shadow: inset var(--lamp-away) 0 rgba(8, 4, 1, 0.3);
+}
+
+.waxLeft {
+  clip-path: var(--env-crack-left);
+  /* Settled back most of the way, but never quite flush again. */
+  transform: translate(-5%, calc(var(--env-crack-drop) * 0.3))
+    rotate(calc(var(--env-crack-spin) * -0.35));
+}
+
+.waxRight {
+  clip-path: var(--env-crack-right);
+  transform: translate(5%, calc(var(--env-crack-drop) * 0.2))
+    rotate(calc(var(--env-crack-spin) * 0.35));
+}
+
+/* ---------------------------------------------------------------------
+ * HANDLING.
+ * ------------------------------------------------------------------- */
+
+/*
+ * One crease across a corner, from being carried in a pocket or a bag.
+ *
+ * A line of shadow with a line of light directly beneath it, which is what a
+ * fold in paper actually is: two planes meeting, one turned slightly toward
+ * the lamp and one away.
+ *
+ * Built as a rotated bar rather than as an inset shadow on the envelope. An
+ * earlier version used percentage offsets in a box-shadow, which silently does
+ * nothing at all — box-shadow lengths may not be percentages, so the browser
+ * drops the whole declaration and the crease never existed.
+ */
+.crease {
+  position: absolute;
+  right: -7%;
+  bottom: 13%;
+  width: 34%;
+  height: 1px;
+  z-index: 4;
+  pointer-events: none;
+
+  transform: rotate(-42deg);
+  background-color: rgba(8, 4, 1, 0.16);
+  /* The plane on the far side of the fold, turned up toward the lamp. */
+  box-shadow: 0 1px 0 rgba(255, 215, 155, 0.08);
+}
+
+/* The fibre in the stock. Same tile and same strength as the hand envelope. */
+.fibre {
+  position: absolute;
+  inset: 0;
+  z-index: 5;
+  pointer-events: none;
+
+  background-image: url('../assets/grain-paper.svg');
+  background-size: 300px 300px;
+  mix-blend-mode: multiply;
+  opacity: 0.18;
+  border-radius: inherit;
+}
+
+/* ---------------------------------------------------------------------
+ * THE POSTMARK — the date, struck in ink.
+ *
+ * A cancellation, not a badge. Three things make it read as ink pressed onto
+ * paper rather than as text laid over a picture of paper:
+ *
+ *   mix-blend-mode: multiply   it sinks INTO the paper and takes the paper's
+ *                              colour with it, instead of sitting on top as an
+ *                              opaque disc. This is the whole trick.
+ *   an incomplete ring         a rubber stamp never inks evenly all the way
+ *                              round. The gap is what stops it reading as a
+ *                              vector circle.
+ *   struck off-square          rotated, and hanging off the corner, because
+ *                              nobody lines a hand stamp up with the envelope.
+ *
+ * It is deliberately faded (BRIEF §12) — but not so faded that she cannot read
+ * the date, which is the only piece of information in the entire drawer.
+ * ------------------------------------------------------------------- */
+
+.postmark {
+  position: absolute;
+  /*
+   * Top-left corner, which on a postal envelope is where the stamp goes and
+   * therefore where the cancellation lands. It also keeps it clear of the wax,
+   * which sits at the flap's apex nearer the middle — overlapping the seal
+   * would cost the date its legibility for no gain.
+   */
+  top: -6%;
+  left: 4%;
+  z-index: 6;
+
+  /*
+   * Sized off the envelope's WIDTH so it scales with the object rather than
+   * with the drawer. A real cancellation is about a thumb across whatever it
+   * is struck on.
+   */
+  width: 42%;
+  aspect-ratio: 1;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  /* Struck a few degrees off, and never quite squarely. */
+  transform: rotate(-11deg);
+
+  /*
+   * The type is sized off the ENVELOPE, not off the page. Everything inside
+   * the mark is then expressed in `em` against this, so the date stays in
+   * proportion to the object at any width the drawer is laid out at — a fixed
+   * px size would be correct at exactly one screen width and wrong at every
+   * other, and this thing has to hold up from a 4.7" phone to a desktop.
+   */
+  font-size: calc(var(--arc-w) * var(--env-width) * 0.155);
+
+  color: var(--ink-700);
+  font-family: var(--font-plate);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+  text-align: center;
+
+  /*
+   * Ink soaking into paper. The blend is what makes the paper's own colour and
+   * fibre show through the mark, so the same stamp looks different on the
+   * kraft envelope than on the ivory one — which is exactly what happens with
+   * real ink and is not something an opacity alone can do.
+   */
+  mix-blend-mode: multiply;
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/*
+ * The ring. Two arcs rather than a circle: the border is drawn on three sides
+ * and the fourth is left off, which is the under-inked edge of a stamp rocked
+ * on its side. Cheaper and more convincing than a dashed or masked circle.
+ */
+.postmarkRing {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-round);
+  transform: rotate(-24deg);
+}
+
+/*
+ * The date, in the arrangement a real datestamp uses: the month on top, the
+ * day large in the middle, the year below.
+ */
+.postmarkMonth {
+  font-size: 0.5em;
+  letter-spacing: 0.06em;
+}
+
+.postmarkDay {
+  font-size: 0.95em;
+  font-weight: var(--weight-bold);
+  order: 2;
+}
+
+.postmarkYear {
+  font-size: 0.44em;
+  letter-spacing: 0.04em;
+  order: 3;
+}
+
+/*
+ * The whole mark is the same ink, so the day, month and year cannot be
+ * separately positioned by z-index — they are siblings inside a flex column
+ * and `order` puts the month first regardless of DOM order. The DOM order is
+ * day, month, year because that is the order a screen reader would want, and
+ * the mark is aria-hidden anyway; the visual order is the stamp's.
+ */

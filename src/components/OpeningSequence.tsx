@@ -1,0 +1,516 @@
+import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import type { PanInfo } from 'framer-motion';
+import { motion, useAnimationControls, useMotionValue, useTransform } from 'framer-motion';
+
+import type { WallEntry } from '../data/types';
+import { envelopeVars } from '../data/envelope';
+import type { OpeningPhase } from './LetterStage';
+import styles from './OpeningSequence.module.css';
+
+/**
+ * THE ENVELOPE IN HER HAND, AND THE FOUR THINGS SHE DOES TO IT.
+ *
+ *   lift    she pulls it up out of the slot          (BRIEF §10.3)
+ *   thread  she draws the loose end sideways         (BRIEF §10.4)
+ *   flap    she lifts the flap open                  (BRIEF §10.6)
+ *   draw    she pulls the page up and out            (BRIEF §10.7)
+ *
+ * Between thread and flap the wax gives way on its own (BRIEF §10.5). That
+ * one is a beat rather than a gesture, and deliberately so: the thread was
+ * what held the seal under tension, so the seal breaking is a *consequence*
+ * of what she just did, not a separate act. Asking her to also prise the wax
+ * apart with a finger would be busywork — the difference between a ceremony
+ * and a chore is whether every step is something a person would actually do.
+ *
+ * ---------------------------------------------------------------------------
+ * WHY EVERY GESTURE IS UP OR SIDEWAYS
+ *
+ * Downward is reserved, everywhere, for putting the envelope back — see the
+ * long note in LetterStage.tsx. That reservation is what makes the sequence
+ * interruptible without a cancel button: at any of these four steps she can
+ * push the envelope back down into its slot and it goes away unopened.
+ *
+ * It also makes the sequence unskippable, for free. There is no step that can
+ * be reached except by performing the one before it, so there is nothing to
+ * skip *to*. No timer to wait out and no button that jumps to the end.
+ *
+ * ---------------------------------------------------------------------------
+ * A GESTURE IS NOT THE ONLY WAY IN
+ *
+ * Every handle below is focusable and answers to Enter and Space. A keyboard
+ * and a screen reader cannot drag, and the alternative to this is a letter
+ * that simply cannot be opened. The steps stay in the same order and still
+ * happen one at a time, so nothing is skipped — it is the same ceremony, made
+ * with a different hand.
+ */
+
+/**
+ * How far through a pull she has to get before it takes, as a fraction of the
+ * full travel. Low enough that a committed gesture always succeeds; high
+ * enough that brushing the screen never opens a letter by accident.
+ */
+const COMMIT = 0.4;
+
+/** A fast flick counts even if it was short. Pixels per second. */
+const FLICK = 460;
+
+interface OpeningSequenceProps {
+  entry: WallEntry;
+  phase: OpeningPhase;
+  /** True once she has asked for the envelope to go back in its slot. */
+  leaving: boolean;
+  /** False until the letter body has arrived; the page will not come out. */
+  canDraw: boolean;
+  prefersReduced: boolean;
+  onAdvance: () => void;
+  onPutBack: () => void;
+  /** Called when the envelope has finished going home and may be unmounted. */
+  onGone: () => void;
+}
+
+export default function OpeningSequence({
+  entry,
+  phase,
+  leaving,
+  canDraw,
+  prefersReduced,
+  onAdvance,
+  onPutBack,
+  onGone,
+}: OpeningSequenceProps) {
+  const envelopeRef = useRef<HTMLDivElement>(null);
+
+  /*
+   * Every travel distance in this component is a fraction of the envelope's
+   * real measured size, not a fixed pixel count. The envelope is sized in vw
+   * and capped in px, so on a small phone it is meaningfully smaller than on
+   * a large one — and a 120px pull that feels right on a 6.7" screen is most
+   * of the way across a 4.7" one. Measuring keeps the *gesture* the same size
+   * relative to the object, which is what her hand is actually judging.
+   *
+   * The placeholder only survives until the layout effect below runs, which
+   * is before the first paint.
+   */
+  const [size, setSize] = useState({ width: 300, height: 214 });
+
+  useLayoutEffect(() => {
+    const element = envelopeRef.current;
+    if (element === null) return undefined;
+
+    const measure = () => {
+      setSize({ width: element.offsetWidth, height: element.offsetHeight });
+    };
+    measure();
+
+    /* Rotating the phone changes every one of these distances. */
+    const observer = new ResizeObserver(measure);
+    observer.observe(element);
+    return () => observer.disconnect();
+  }, []);
+
+  /*
+   * The envelope is landscape, so its measured WIDTH is its long edge — and
+   * while it is standing in the slot that long edge is the vertical one. The
+   * rise is therefore taken from the width, not the height.
+   */
+  const rise = size.width * 0.62;
+  const threadPull = size.width * 0.62;
+  const flapPull = size.height * 0.34;
+  const drawPull = size.height * 0.52;
+
+  /* --- the envelope's own position, in the slot or in her hand ---------- */
+  const envelope = useAnimationControls();
+
+  /*
+   * HOW THE ENVELOPE TURNS UPRIGHT.
+   *
+   * On the wall it is stood on its short edge, the way mail sits in a sorting
+   * frame. In her hand it is landscape. It has to get from one to the other,
+   * and the way it does that is the single reason the rotation does not feel
+   * like a flourish: it is not an animation that plays after the lift, it IS
+   * the lift. The angle is derived from the envelope's own travel, so it turns
+   * exactly as fast as she pulls, stops when she stops, and turns back down if
+   * she lets go without committing.
+   *
+   * This is why `y` is a motion value owned here rather than left to the
+   * animation controls. The drag writes into it, the controls animate it, and
+   * the rotation reads it — so all three stay in agreement without any of them
+   * knowing about the others. useTransform clamps by default, so the elastic
+   * overshoot at either end of the drag cannot push it past upright.
+   */
+  const envY = useMotionValue(0);
+  const envRotate = useTransform(envY, [0, -rise], [90, 0]);
+
+  /* --- the three handles, each reading its own travel ------------------- */
+  const threadX = useMotionValue(0);
+  const threadControls = useAnimationControls();
+  const flapY = useMotionValue(0);
+  const flapControls = useAnimationControls();
+  const drawY = useMotionValue(0);
+  const drawControls = useAnimationControls();
+
+  const [cracked, setCracked] = useState(false);
+
+  /*
+   * Two ways paper moves, and only two.
+   *
+   *   settle    it arrives somewhere and stays: out of the slot, open, gone
+   *   snapBack  she did not commit, so it returns to where it was
+   *
+   * Memoised because half the handlers below close over them. Rebuilt every
+   * render, these would quietly defeat every useCallback in the file and put
+   * a fresh drag handler on the envelope on each frame of a drag.
+   *
+   * Reduce Motion collapses both to zero. What she does is unchanged; what
+   * plays back at her afterwards is not.
+   */
+  const settle = useMemo(
+    () => (prefersReduced ? { duration: 0 } : { duration: 0.62, ease: [0.16, 1, 0.3, 1] as const }),
+    [prefersReduced],
+  );
+  const snapBack = useMemo(
+    () =>
+      prefersReduced ? { duration: 0 } : { duration: 0.34, ease: [0.22, 0.61, 0.36, 1] as const },
+    [prefersReduced],
+  );
+
+  /* ------------------------------------------------------------------
+   * Going home.
+   *
+   * The same journey whether she backed out at the thread or finished the
+   * whole letter: the envelope goes back down into the box it came from.
+   * ---------------------------------------------------------------- */
+  useEffect(() => {
+    if (!leaving) return;
+    void envelope.start({ y: 0, transition: settle }).then(onGone);
+  }, [leaving, envelope, settle, onGone]);
+
+  /*
+   * The wax is not touched. It simply stops being held: the thread comes off,
+   * and a beat later the seal parts along its own line. Long enough that she
+   * reads it as caused by what she did, short enough that she is not waiting.
+   */
+  useEffect(() => {
+    if (phase !== 'flap' || cracked) return undefined;
+    const timer = window.setTimeout(() => setCracked(true), prefersReduced ? 0 : 180);
+    return () => window.clearTimeout(timer);
+  }, [phase, cracked, prefersReduced]);
+
+  /* ------------------------------------------------------------------
+   * STEP 3 — she lifts the envelope out of the slot.
+   *
+   * This is also the step that owns putting it back, at every later step:
+   * the envelope stays draggable the whole time, and downward always means
+   * the same thing.
+   * ---------------------------------------------------------------- */
+  const onEnvelopeDragEnd = useCallback(
+    (_event: unknown, info: PanInfo) => {
+      const wantsOut = info.offset.y < -rise * COMMIT || info.velocity.y < -FLICK;
+      const wantsBack = info.offset.y > rise * COMMIT || info.velocity.y > FLICK;
+
+      if (phase === 'lift') {
+        if (wantsOut) {
+          void envelope.start({ y: -rise, transition: settle });
+          onAdvance();
+        } else {
+          void envelope.start({ y: 0, transition: snapBack });
+        }
+        return;
+      }
+
+      /* Already out. The only thing a drag can now do is put it away. */
+      if (wantsBack) {
+        onPutBack();
+      } else {
+        void envelope.start({ y: -rise, transition: snapBack });
+      }
+    },
+    [phase, rise, envelope, settle, snapBack, onAdvance, onPutBack],
+  );
+
+  /* ------------------------------------------------------------------
+   * STEP 4 — she draws the thread off.
+   * ---------------------------------------------------------------- */
+  const finishThread = useCallback(() => {
+    void threadControls.start({ x: threadPull, opacity: 0, transition: settle });
+    onAdvance();
+  }, [threadControls, threadPull, settle, onAdvance]);
+
+  const onThreadDragEnd = useCallback(
+    (_event: unknown, info: PanInfo) => {
+      if (info.offset.x > threadPull * COMMIT || info.velocity.x > FLICK) {
+        finishThread();
+      } else {
+        void threadControls.start({ x: 0, transition: snapBack });
+      }
+    },
+    [threadPull, finishThread, threadControls, snapBack],
+  );
+
+  /* ------------------------------------------------------------------
+   * STEP 6 — she lifts the flap.
+   * ---------------------------------------------------------------- */
+  const finishFlap = useCallback(() => {
+    void flapControls.start({ y: -flapPull, transition: settle });
+    onAdvance();
+  }, [flapControls, flapPull, settle, onAdvance]);
+
+  const onFlapDragEnd = useCallback(
+    (_event: unknown, info: PanInfo) => {
+      if (info.offset.y < -flapPull * COMMIT || info.velocity.y < -FLICK) {
+        finishFlap();
+      } else {
+        void flapControls.start({ y: 0, transition: snapBack });
+      }
+    },
+    [flapPull, finishFlap, flapControls, snapBack],
+  );
+
+  /* ------------------------------------------------------------------
+   * STEP 7 — she draws the page out.
+   * ---------------------------------------------------------------- */
+  const finishDraw = useCallback(() => {
+    if (!canDraw) {
+      void drawControls.start({ y: 0, transition: snapBack });
+      return;
+    }
+    onAdvance();
+  }, [canDraw, drawControls, snapBack, onAdvance]);
+
+  const onDrawDragEnd = useCallback(
+    (_event: unknown, info: PanInfo) => {
+      if (info.offset.y < -drawPull * COMMIT || info.velocity.y < -FLICK) {
+        finishDraw();
+      } else {
+        void drawControls.start({ y: 0, transition: snapBack });
+      }
+    },
+    [drawPull, finishDraw, drawControls, snapBack],
+  );
+
+  /* ------------------------------------------------------------------
+   * Derived motion. These are the parts that follow her finger continuously
+   * rather than snapping between states — which is the whole difference
+   * between handling a thing and pressing a button that plays a clip.
+   * ---------------------------------------------------------------- */
+
+  /* The wrap shortens toward the right as the free end is drawn out. */
+  const threadScale = useTransform(threadX, [0, threadPull], [1, 0]);
+  const threadFade = useTransform(threadX, [0, threadPull * 0.8, threadPull], [1, 1, 0]);
+  /*
+   * Stops short of flat. A folded-back flap keeps some spring in it — creased
+   * card never lies down completely — and the last few degrees are also what
+   * would send it sailing up over the wall behind her.
+   */
+  const flapAngle = useTransform(flapY, [0, -flapPull], [0, -152]);
+  const pageRise = useTransform(drawY, [0, -drawPull], [0, -drawPull]);
+
+  /*
+   * A handle must not let its drag reach the envelope underneath it, or
+   * tugging the thread would also try to put the envelope back in the slot.
+   */
+  const stopBubble = useCallback((event: PointerEvent) => event.stopPropagation(), []);
+
+  const onHandleKey = useCallback(
+    (event: KeyboardEvent, run: () => void) => {
+      if (event.key !== 'Enter' && event.key !== ' ') return;
+      event.preventDefault();
+      run();
+    },
+    [],
+  );
+
+  const dragEnabled = !leaving && phase !== 'presenting';
+
+  return (
+    <motion.div
+      ref={envelopeRef}
+      className={styles.envelope}
+      /*
+       * The cast covers the custom properties only. `y` and `rotate` are
+       * MotionValues and belong to Framer's own style type, so they are added
+       * after the cast rather than inside it — casting the whole object to
+       * CSSProperties would be claiming a MotionValue is a CSS rotation.
+       */
+      style={{
+        ...(envelopeVars(entry.seed) as CSSProperties),
+        y: envY,
+        rotate: envRotate,
+      }}
+      animate={envelope}
+      exit={{ y: 0, opacity: 0, transition: settle }}
+      drag={dragEnabled ? 'y' : false}
+      dragConstraints={{ top: -rise, bottom: 0 }}
+      dragElastic={0.08}
+      dragMomentum={false}
+      onDragEnd={onEnvelopeDragEnd}
+    >
+      {/* The dark opening along the top edge, seen once the flap is up. */}
+      <span className={styles.mouth} aria-hidden="true" />
+
+      {/* ----------------------------------------------------------------
+        THE PAGE, STILL INSIDE.
+
+        Sits behind the front panel so it reads as tucked in, and rises up
+        through the envelope's mouth as she pulls. It is only a suggestion of
+        a page — a few ruled lines and no words. The writing does not exist
+        until the letter is open (BRIEF §10.8: "only then does the writing
+        appear"), and a page with legible text on it while still inside the
+        envelope would give away the ending.
+      ---------------------------------------------------------------- */}
+      <motion.span className={styles.pageInside} style={{ y: pageRise }} aria-hidden="true">
+        <span className={styles.pageRule} />
+        <span className={styles.pageRule} />
+        <span className={styles.pageRule} />
+      </motion.span>
+
+      {/* ----------------------------------------------------------------
+        THE BACK OF THE ENVELOPE, in the order a person folds it: the back
+        panel, then the two side flaps in, then the bottom flap up over them.
+        The diagonal creases where those meet are what make the shape read as
+        an envelope rather than as a rectangle with a triangle on it.
+
+        All four are cut with clip-paths from the data layer, so the wall
+        envelope is folded to the identical pattern.
+      ---------------------------------------------------------------- */}
+      <span className={styles.panel} aria-hidden="true" />
+      <span className={`${styles.fold} ${styles.sideLeft}`} aria-hidden="true" />
+      <span className={`${styles.fold} ${styles.sideRight}`} aria-hidden="true" />
+      <span className={`${styles.fold} ${styles.bottomFlap}`} aria-hidden="true" />
+
+      {/* ----------------------------------------------------------------
+        THE TOP FLAP, and the wax riding on it.
+
+        The wax is a sibling of the clipped triangle rather than a child,
+        because the seal sits *on* the point of the flap and hangs over its
+        edge — inside the clip path it would be sliced in half by the paper
+        it is supposed to be stuck to.
+      ---------------------------------------------------------------- */}
+      <motion.span
+        className={`${styles.flap} ${phase === 'draw' ? styles.flapBehind : ''}`}
+        style={{ rotateX: flapAngle }}
+        aria-hidden="true"
+      >
+        <span className={styles.flapPaper} />
+        <span className={`${styles.wax} ${styles.waxRight} ${cracked ? styles.cracked : ''}`} />
+      </motion.span>
+
+      {/* The half of the seal that stayed stuck to the body. */}
+      <span
+        className={`${styles.wax} ${styles.waxLeft} ${cracked ? styles.cracked : ''}`}
+        aria-hidden="true"
+      />
+
+      {/* The fibre in the paper, tinting every plane at once. */}
+      <span className={styles.fibre} aria-hidden="true" />
+
+      {/* ----------------------------------------------------------------
+        WHAT IS WRITTEN ON THE FRONT — Heart Letters only (BRIEF §5.2).
+
+        The same words, in the same ink, in the same place on the same paper as
+        the envelope she reached for. src/data/envelope.ts is emphatic about
+        why: if anything about the object changes between the wall and her hand,
+        the illusion that she picked up a physical thing dies in the first half
+        second — and a line of handwriting appearing or disappearing is not a
+        subtle difference.
+
+        Shown only while the envelope is still tied, which is the same gate the
+        twine uses. Once the flap starts to lift, the paper this is written on
+        is swinging up and away, and ink that stayed behind on the body would be
+        ink floating off the thing it was written on.
+      ---------------------------------------------------------------- */}
+      {(phase === 'lift' || phase === 'thread') &&
+        entry.heart === true &&
+        entry.label !== undefined && (
+          <span className={styles.ink} aria-hidden="true">
+            {entry.label}
+          </span>
+        )}
+
+      {/* ----------------------------------------------------------------
+        THE TWINE — wound round the envelope, knot resting on the front.
+
+        The band and the knot are siblings rather than nested, and that is
+        load-bearing. The band lives inside a clip the width of the envelope so
+        it is cut off exactly where it turns the corner, which is what makes it
+        read as going around the object. The knot must NOT be clipped: it is
+        the handle, and she drags it out past that same edge.
+      ---------------------------------------------------------------- */}
+      {(phase === 'lift' || phase === 'thread') && (
+        <>
+          <motion.span
+            className={styles.twineClip}
+            style={{ opacity: threadFade }}
+            aria-hidden="true"
+          >
+            <motion.span className={styles.twineBand} style={{ scaleX: threadScale }} />
+          </motion.span>
+
+          <motion.span
+            className={styles.threadEnd}
+            style={{ x: threadX }}
+            drag={phase === 'thread' && !leaving ? 'x' : false}
+            dragConstraints={{ left: 0, right: threadPull }}
+            dragElastic={0.05}
+            dragMomentum={false}
+            animate={threadControls}
+            onPointerDown={stopBubble}
+            onDragEnd={onThreadDragEnd}
+            role="button"
+            tabIndex={phase === 'thread' ? 0 : -1}
+            aria-label="Pull the thread"
+            onKeyDown={(event) => onHandleKey(event, finishThread)}
+          >
+            <span className={styles.threadKnot} aria-hidden="true" />
+          </motion.span>
+        </>
+      )}
+
+      {/* ----------------------------------------------------------------
+        The invisible handles for the flap and the page.
+
+        Both are separate elements from the thing they move, because a drag
+        writes `y` onto the element it is attached to — and what these two
+        gestures need is a *rotation* and a rise on something else. Reading a
+        handle's travel and mapping it onto the paper keeps both continuous
+        under her finger, which snapping between states would not.
+      ---------------------------------------------------------------- */}
+      {phase === 'flap' && (
+        <motion.span
+          className={styles.flapHandle}
+          style={{ y: flapY }}
+          drag={leaving ? false : 'y'}
+          dragConstraints={{ top: -flapPull, bottom: 0 }}
+          dragElastic={0.06}
+          dragMomentum={false}
+          animate={flapControls}
+          onPointerDown={stopBubble}
+          onDragEnd={onFlapDragEnd}
+          role="button"
+          tabIndex={0}
+          aria-label="Lift the flap"
+          onKeyDown={(event) => onHandleKey(event, finishFlap)}
+        />
+      )}
+
+      {phase === 'draw' && (
+        <motion.span
+          className={styles.drawHandle}
+          style={{ y: drawY }}
+          drag={leaving ? false : 'y'}
+          dragConstraints={{ top: -drawPull, bottom: 0 }}
+          dragElastic={0.06}
+          dragMomentum={false}
+          animate={drawControls}
+          onPointerDown={stopBubble}
+          onDragEnd={onDrawDragEnd}
+          role="button"
+          tabIndex={0}
+          aria-label="Draw the letter out"
+          onKeyDown={(event) => onHandleKey(event, finishDraw)}
+        />
+      )}
+    </motion.div>
+  );
+}

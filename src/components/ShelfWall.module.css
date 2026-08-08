@@ -1,0 +1,251 @@
+/*
+ * The shelf wall: the cabinet, and the 120 pigeonholes inside it.
+ *
+ * Phase 1 built the cabinet — cornice, frame, recess. Phase 3 fills the
+ * recess with a grid of boxes. The wood between the boxes IS the shelf
+ * structure: the grid sits on a wooden ground and the gaps let it through, so
+ * the dividers and shelf boards cost no elements of their own. That matters
+ * at 120 boxes on a phone.
+ */
+
+.cabinet {
+  position: absolute;
+  left: var(--space-5);
+  right: var(--space-5);
+  top: clamp(88px, 16svh, 190px);
+  bottom: calc(var(--counter-height) + var(--space-4));
+  z-index: var(--z-room);
+
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+
+  /* The whole cabinet sits proud of the wall and casts a shadow onto it. */
+  box-shadow: var(--shadow-lifted);
+}
+
+/* ---------------------------------------------------------------------
+ * Cornice — the moulded top rail, carrying the engraved nameplate.
+ * ------------------------------------------------------------------- */
+
+.cornice {
+  position: relative;
+  flex: none;
+  height: clamp(30px, 5svh, 44px);
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  background-color: var(--wood-400);
+  box-shadow: var(--edge-lit-top), var(--edge-lit-bottom);
+}
+
+/* Grain across the cornice. */
+.cornice::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('../assets/grain-wood.svg');
+  background-size: 200% 100%;
+  opacity: 0.3;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+.plate {
+  position: relative;
+  padding: var(--space-1) var(--space-4);
+
+  background-color: var(--brass-400);
+  border-radius: var(--radius-sm);
+  box-shadow: var(--shadow-brass);
+
+  color: var(--wood-900);
+  font-family: var(--font-plate);
+  font-size: var(--text-xs);
+  letter-spacing: var(--tracking-engraved);
+  line-height: var(--leading-tight);
+  /* The final letter's tracking would otherwise push the word off-centre. */
+  text-indent: var(--tracking-engraved);
+  text-transform: uppercase;
+}
+
+/* ---------------------------------------------------------------------
+ * Carcass — the frame, and the dark recess inside it.
+ * ------------------------------------------------------------------- */
+
+.carcass {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+
+  padding: var(--space-3);
+  background-color: var(--wood-600);
+  box-shadow: var(--edge-lit-top);
+}
+
+.carcass::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('../assets/grain-wood.svg');
+  background-size: 150% 60%;
+  opacity: 0.28;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* The hollow the pigeonholes are cut into. */
+.recess {
+  position: relative;
+  height: 100%;
+  overflow: hidden;
+
+  background-color: var(--recess-bg);
+}
+
+/* ---------------------------------------------------------------------
+ * The scrolling part.
+ *
+ * The wall is taller than an iPhone screen, and it should be — a wall is a
+ * physical thing you look up and down. But only she moves it. There is no
+ * snapping, no scroll-linked animation, and nothing in this project calls
+ * scrollIntoView.
+ * ------------------------------------------------------------------- */
+
+.scroller {
+  position: absolute;
+  inset: 0;
+  overflow-y: auto;
+  overflow-x: hidden;
+
+  /* Reaching the end of the wall must not rubber-band the room behind it. */
+  overscroll-behavior: contain;
+  /* Anything that asks for a smooth scroll gets an instant one instead. */
+  scroll-behavior: auto;
+
+  /*
+   * Thin and wood-coloured rather than hidden: on a desktop the bar is the
+   * only hint that the wall continues. iOS ignores this and uses its own
+   * overlay bar, which fades out on its own and does not disturb the room.
+   */
+  scrollbar-width: thin;
+  scrollbar-color: var(--wood-400) transparent;
+}
+
+/* ---------------------------------------------------------------------
+ * The grid of 120.
+ *
+ * The column count changes with the width of the frame; every count divides
+ * 120 exactly, so the wall is always a clean rectangle with no orphan boxes
+ * on the last row. Numbering runs left to right, top to bottom, so box 47 is
+ * always the 47th hole regardless of how wide the screen is.
+ * ------------------------------------------------------------------- */
+
+.grid {
+  --hole-cols: 6;
+  --hole-gap: 5px;
+  --plate-text: 0.58rem;
+
+  display: grid;
+  grid-template-columns: repeat(var(--hole-cols), 1fr);
+  /*
+   * The row takes its height from the box, and the box takes its height from
+   * its own width — see the aspect-ratio in Pigeonhole.module.css.
+   *
+   * This used to be a fixed pixel height per breakpoint, and that is what made
+   * every box square. The columns are 1fr, so a column is about 55px wide on a
+   * small phone and about 70px just before the next breakpoint, while the
+   * height sat at 56px throughout. A fixed height can only be correct at one
+   * viewport width per breakpoint; everywhere else the box drifted toward
+   * square, and a square box is not a frame that holds mail on edge.
+   */
+  grid-auto-rows: auto;
+  gap: var(--hole-gap);
+
+  /* The gaps and this padding are the wood between and around the boxes. */
+  padding: var(--hole-gap);
+  background-color: var(--wood-600);
+}
+
+@media (min-width: 480px) {
+  .grid {
+    --hole-cols: 8;
+    --hole-gap: 6px;
+    --plate-text: 0.62rem;
+  }
+}
+
+@media (min-width: 768px) {
+  .grid {
+    --hole-cols: 10;
+    --hole-gap: 7px;
+    --plate-text: 0.68rem;
+  }
+}
+
+@media (min-width: 1100px) {
+  .grid {
+    --hole-cols: 12;
+    --hole-gap: 8px;
+    --plate-text: 0.72rem;
+  }
+}
+
+/*
+ * The light inside the hollow, held still while the boxes scroll underneath.
+ * Pinning it here rather than putting it on .scroller is deliberate: an inset
+ * shadow on a scrolling element travels with its contents, and the shadow in
+ * a recess belongs to the recess.
+ *
+ * Softer than --shadow-recess-deep, because unlike in phase 1 there is now
+ * something inside worth being able to see.
+ */
+.shade {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+  pointer-events: none;
+
+  box-shadow:
+    inset 0 14px 22px -6px rgba(6, 3, 1, 0.85),
+    inset 0 -14px 22px -6px rgba(6, 3, 1, 0.85),
+    inset 0 0 44px rgba(6, 3, 1, 0.5);
+}
+
+/* ---------------------------------------------------------------------
+ * Brass corner brackets holding the carcass to the wall.
+ * ------------------------------------------------------------------- */
+
+.bracket {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  background-color: var(--brass-500);
+  box-shadow: var(--shadow-brass);
+}
+
+.bracketTopLeft {
+  top: 3px;
+  left: 3px;
+  clip-path: polygon(0 0, 100% 0, 0 100%);
+}
+
+.bracketTopRight {
+  top: 3px;
+  right: 3px;
+  clip-path: polygon(0 0, 100% 0, 100% 100%);
+}
+
+.bracketBottomLeft {
+  bottom: 3px;
+  left: 3px;
+  clip-path: polygon(0 0, 0 100%, 100% 100%);
+}
+
+.bracketBottomRight {
+  bottom: 3px;
+  right: 3px;
+  clip-path: polygon(100% 0, 100% 100%, 0 100%);
+}

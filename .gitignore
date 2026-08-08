@@ -1,0 +1,74 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?
+
+# Private content — the real manifest (every decryption key) and the real
+# letter bodies. Never committed. There is no backup but yours: without these
+# two, nothing can ever be re-sealed. See docs/BRIEF.md §8.
+content/manifest.source.json
+content/letters/
+
+# The design brief itself.
+#
+# It is the project's source of truth and is read from disk at the start of
+# every session. It is untracked because the repository became something she
+# may read, and this is the one document that explains the whole thing in one
+# place — what is protected, what is not, and what is still coming.
+#
+# Untracking it does not erase it from the history of commits that already
+# shipped it; nothing can, short of rewriting history. It stops the next commit
+# from shipping it, which is the part still available to us.
+docs/BRIEF.md
+
+# public/wall.json and public/keys.json — NOT gitignored right now.
+#
+# TEMPORARY, as of 2026-08-08. Under the model this project is building toward
+# (BRIEF §8.1/§8.2), keys.json stops existing altogether: a protected item's
+# key comes from its password, and everything else shares one key baked into
+# the bundle at build time, never published as its own JSON file. Until that
+# session lands, keys.json is still one key per item, doing the job of the
+# single shipped key (§8.2) in a shape that hasn't caught up yet.
+#
+# Committing it today is deliberate, not an oversight: with no password model
+# built, the live deployed site already hands every key to anyone who loads
+# it — that's the only way it can render anything. A committed copy in this
+# repository tells a reader nothing the network tab doesn't already tell them.
+# wall.json carries no secret at all under BRIEF §8 (slots, blob names, style
+# seeds, labels, hints) and can stay committed permanently.
+#
+# The session that builds password-derived keys should re-gitignore keys.json
+# (or delete this rule outright, since the file it describes will stop being
+# generated) and remove the matching note in README. If you're reading this
+# more than a session or two after 2026-08-08, that removal is overdue.
+#
+# Both files are still written locally by `npm run publish` either way.
+
+# An earlier design published letter bodies here in the clear, under filenames
+# derived from their ids. tools/build-wall.mjs deletes both on every run; this
+# makes sure a stray copy can never be committed again by accident.
+#
+# What replaced them is public/sealed/, which IS committed and must be — it is
+# the encrypted mail itself.
+public/letters/
+public/published.json

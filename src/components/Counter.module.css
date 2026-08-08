@@ -1,0 +1,170 @@
+/*
+ * The wooden counter across the foreground — the surface she is standing at.
+ * Brass fittings: the worn edge strip along the front lip, the service bell,
+ * and the kick plate at the base.
+ */
+
+.counter {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: var(--counter-height);
+  z-index: var(--z-counter);
+
+  display: flex;
+  flex-direction: column;
+  isolation: isolate;
+
+  /* Throws shadow up onto the shelf wall behind it. */
+  box-shadow: 0 -14px 34px rgba(8, 4, 1, 0.72);
+}
+
+/* ---------------------------------------------------------------------
+ * The work surface — the top of the counter, catching the lamp directly.
+ * ------------------------------------------------------------------- */
+
+/*
+ * The lamp is a single point above the middle of the counter, so the surface
+ * must be brightest in the centre and fall away to the back and the sides.
+ * These inset shadows do that falloff — a gradient would be the usual tool,
+ * and the brief rules gradients out.
+ */
+.surface {
+  position: relative;
+  flex: none;
+  height: clamp(46px, 8svh, 74px);
+  background-color: var(--wood-lit);
+  box-shadow:
+    var(--edge-lit-top),
+    inset 0 16px 22px -10px rgba(8, 4, 1, 0.75),
+    inset 70px 0 60px -40px rgba(8, 4, 1, 0.8),
+    inset -70px 0 60px -40px rgba(8, 4, 1, 0.8);
+}
+
+.surface::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('../assets/grain-wood.svg');
+  background-size: 100% 300%;
+  opacity: 0.35;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* The brass strip capping the front lip, rubbed bright by years of hands. */
+.lip {
+  position: relative;
+  flex: none;
+  height: 5px;
+  background-color: var(--brass-600);
+  box-shadow:
+    inset 0 1px 0 var(--brass-300),
+    inset 0 -1px 0 var(--brass-800),
+    /* Only the middle of the strip is under the lamp; the ends stay dull. */
+    inset 80px 0 44px -34px rgba(8, 4, 1, 0.8),
+    inset -80px 0 44px -34px rgba(8, 4, 1, 0.8),
+    0 2px 5px rgba(8, 4, 1, 0.7);
+}
+
+/* ---------------------------------------------------------------------
+ * The front panel facing us: vertical planks, in shadow.
+ * ------------------------------------------------------------------- */
+
+.front {
+  position: relative;
+  flex: 1 1 auto;
+  min-height: 0;
+  background-color: var(--wood-600);
+  /* The panel is set back under the lip, so the lip shades the top of it. */
+  box-shadow:
+    inset 0 10px 16px -6px rgba(8, 4, 1, 0.8),
+    inset 0 -30px 40px -20px rgba(8, 4, 1, 0.6);
+}
+
+.front::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: url('../assets/grain-wood.svg');
+  background-size: 60% 100%;
+  transform: rotate(180deg);
+  opacity: 0.3;
+  mix-blend-mode: overlay;
+  pointer-events: none;
+}
+
+/* The seam between two planks: one dark line, one lit line beside it. */
+.seam {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background-color: rgba(8, 4, 1, 0.55);
+  box-shadow: 1px 0 0 rgba(255, 201, 141, 0.06);
+}
+
+/* Brass kick plate along the floor. */
+.kick {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 7px;
+  background-color: var(--brass-700);
+  box-shadow:
+    inset 0 1px 0 var(--brass-400),
+    inset 0 -2px 4px rgba(8, 4, 1, 0.6);
+}
+
+/* ---------------------------------------------------------------------
+ * The service bell, sitting on the counter top.
+ * ------------------------------------------------------------------- */
+
+.bell {
+  position: absolute;
+  right: clamp(30px, 13vw, 66px);
+  bottom: 7px;
+  z-index: 1;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* The plunger on top. */
+.bellButton {
+  width: 7px;
+  height: 6px;
+  background-color: var(--brass-300);
+  border-radius: var(--radius-sm) var(--radius-sm) 0 0;
+  box-shadow: 0 1px 0 var(--brass-700);
+}
+
+/*
+ * The dome. Its curve is faked with two inset shadows: bright on the upper
+ * left, where the lamp is, and dark on the lower right. No gradient.
+ */
+.bellDome {
+  width: 38px;
+  height: 24px;
+  background-color: var(--brass-400);
+  border-radius: 50% 50% 4px 4px / 100% 100% 4px 4px;
+  box-shadow:
+    inset 6px 5px 8px rgba(245, 222, 160, 0.45),
+    inset -6px -7px 10px rgba(44, 30, 8, 0.8),
+    0 3px 5px rgba(8, 4, 1, 0.75);
+}
+
+/* The base plate it stands on. */
+.bellBase {
+  width: 46px;
+  height: 5px;
+  margin-top: -1px;
+  background-color: var(--brass-600);
+  border-radius: var(--radius-sm);
+  box-shadow:
+    inset 0 1px 0 var(--brass-300),
+    0 3px 6px rgba(8, 4, 1, 0.85);
+}

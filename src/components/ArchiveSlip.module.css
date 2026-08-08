@@ -1,0 +1,241 @@
+/*
+ * THE SLIP — a folded piece of paper at the back of the drawer.
+ *
+ * The whole visual argument is in ArchiveSlip.tsx. What this file has to do is
+ * make it read as PAPER and not as a form: no field borders that look like
+ * inputs, no button that looks like a button, no panel, no card. The controls
+ * are a line of ink and a ruled space to write in, which is what the paper
+ * equivalent of each actually is.
+ *
+ * It is also the one place in the entire project where text may be selected.
+ * index.css turns selection off globally — correctly, because everything else
+ * here is an object rather than a document — and this is the exception, since
+ * the text IS the mechanism (see the note in the component).
+ */
+
+.slip {
+  flex: none;
+  align-self: flex-end;
+
+  /*
+   * Narrower than a letter and noticeably so. It is a docket, not an envelope,
+   * and the size difference is what keeps it from reading as one more item in
+   * the row of things she might want to open.
+   */
+  width: min(60vw, 232px);
+  margin-bottom: var(--space-2);
+}
+
+/* ---------------------------------------------------------------------
+ * THE OUTSIDE — folded, showing one handwritten line.
+ * ------------------------------------------------------------------- */
+
+.fold {
+  display: block;
+  width: 100%;
+  padding: var(--space-2) var(--space-3);
+
+  /* Paler and cooler than any envelope: cheap office paper, not letter stock. */
+  background-color: #c2b699;
+  border: none;
+  border-radius: var(--radius-hairline);
+  /* The crease it is folded along, and the shadow it drops into the tray. */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 155, 0.2),
+    inset 0 -3px 5px -3px rgba(8, 4, 1, 0.3),
+    0 1px 2px rgba(8, 4, 1, 0.5);
+
+  text-align: left;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* A line in the same hand as the letters, small and unemphatic. */
+.hand {
+  color: var(--ink-600);
+  font-family: var(--font-signature);
+  font-size: var(--text-base);
+  letter-spacing: 0.01em;
+  opacity: 0.72;
+}
+
+/* ---------------------------------------------------------------------
+ * THE INSIDE.
+ *
+ * `overflow: hidden` on the animating wrapper and the padding on an inner
+ * element, so the height animation has a clean box to travel through — padding
+ * on the animated element itself is what makes an unfolding panel jump at the
+ * start and the end.
+ * ------------------------------------------------------------------- */
+
+.inner {
+  overflow: hidden;
+
+  /*
+   * IT MAY NEVER GROW TALLER THAN THE DRAWER IT IS IN.
+   *
+   * The slip is bottom-aligned in the tray, so unfolding it grows it UPWARD —
+   * and on a small phone an unbounded panel would grow straight out through
+   * the top of the drawer and be clipped there, with the paste field the part
+   * that disappeared. Capping it against the drawer's own depth means the
+   * worst case is a slip she scrolls a little, on the smallest screens only,
+   * instead of a control she cannot reach.
+   *
+   * --tray-h is declared on .drawer and inherits down to here.
+   */
+  max-height: calc(var(--tray-h) - 4.5rem);
+
+  background-color: #c2b699;
+  border-radius: 0 0 var(--radius-hairline) var(--radius-hairline);
+  box-shadow: 0 2px 4px rgba(8, 4, 1, 0.45);
+}
+
+.body {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  /* The fold she just opened it along. */
+  border-top: 1px dashed rgba(8, 4, 1, 0.18);
+
+  max-height: inherit;
+  overflow-y: auto;
+  scrollbar-width: none;
+}
+
+.body::-webkit-scrollbar {
+  display: none;
+}
+
+/*
+ * HER STATE, AS TEXT ON THE PAPER.
+ *
+ * Set in the plate face rather than the letter face — this is a docket, not
+ * something written to her. It wraps anywhere, because it is one long
+ * unbroken string and a word-boundary break would push it off the edge.
+ *
+ * Capped in height and scrollable. A year from now this string will be long,
+ * and a slip that grows to fill the drawer as she reads more letters would be
+ * the mechanism becoming visible in exactly the way this design exists to
+ * prevent.
+ */
+.text {
+  /* Three lines of it, then it scrolls. She is copying it, not reading it. */
+  max-height: 3em;
+  overflow-y: auto;
+
+  color: var(--ink-600);
+  font-family: var(--font-plate);
+  font-size: var(--text-xs);
+  line-height: var(--leading-snug);
+  word-break: break-all;
+  opacity: 0.66;
+
+  /* The exception to index.css. This text exists to be taken away. */
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.row {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 1.4em;
+}
+
+/*
+ * A PRESS, NOT A BUTTON.
+ *
+ * No fill, no border, no radius — a line of ink with a rule under it, which is
+ * what a thing you are meant to act on looks like on paper. It is still a real
+ * <button>, so it is focusable, announced, and works from a keyboard.
+ */
+.press {
+  flex: none;
+  padding: 0;
+
+  background: none;
+  border: none;
+  border-bottom: 1px solid rgba(70, 49, 26, 0.4);
+
+  color: var(--ink-700);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  letter-spacing: 0.01em;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+}
+
+.press:disabled {
+  /* Nothing to put back yet. Faded, not greyed: this is ink, not a control. */
+  border-bottom-color: transparent;
+  color: var(--ink-500);
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* The rule trailing off from the press, as on a printed docket. */
+.rule {
+  flex: 1 1 auto;
+  height: 1px;
+  background-color: rgba(70, 49, 26, 0.16);
+}
+
+/*
+ * THE SPACE TO WRITE IN.
+ *
+ * Ruled underneath and nowhere else. A box with four borders is a form field;
+ * a line to write on is a line to write on.
+ */
+.paste {
+  width: 100%;
+  padding: var(--space-1) 0;
+
+  background: none;
+  border: none;
+  border-bottom: 1px solid rgba(70, 49, 26, 0.28);
+  border-radius: 0;
+  /* Safari puts its own inner shadow and rounding on a textarea otherwise. */
+  -webkit-appearance: none;
+  appearance: none;
+  resize: none;
+
+  color: var(--ink-700);
+  font-family: var(--font-plate);
+  /*
+   * 16px, and it must not go below it. iOS Safari zooms the whole page in when
+   * a field with smaller text takes focus, and there is no way back out of
+   * that zoom without a pinch — which on a fixed, non-scrolling scene like
+   * this one leaves her stranded looking at a corner of the room.
+   */
+  font-size: 16px;
+  line-height: var(--leading-snug);
+  word-break: break-all;
+
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+.paste::placeholder {
+  color: var(--ink-500);
+  font-family: var(--font-body);
+  font-size: var(--text-sm);
+  opacity: 0.6;
+}
+
+.paste:focus {
+  outline: none;
+  border-bottom-color: rgba(70, 49, 26, 0.55);
+}
+
+/* The reply, in the same hand as the line on the front. */
+.note {
+  flex: 1 1 auto;
+  min-width: 0;
+
+  color: var(--ink-600);
+  font-family: var(--font-signature);
+  font-size: var(--text-sm);
+  text-align: right;
+  opacity: 0.72;
+}
