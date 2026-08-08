@@ -6,6 +6,23 @@ import type { SlotState } from '../data/slotState';
 import Pigeonhole from './Pigeonhole';
 import styles from './ShelfWall.module.css';
 
+/*
+ * THE WALL NO LONGER KNOWS WHICH ENVELOPES ARE OPENABLE, BECAUSE THEY ALL ARE.
+ *
+ * This component used to take a `published` set — the blob UUIDs whose keys had
+ * been published in public/keys.json — and that set was the only thing
+ * separating a sealed envelope from a ready one. The file is gone and so is the
+ * distinction: under BRIEF §8 every item on the wall can be opened, either
+ * under the site key baked into the bundle or by the person who has its word.
+ *
+ * The refusal machinery went with it. A tap on a sealed envelope used to make
+ * it jolt in its slot and settle back; there is no longer any tap that a
+ * pigeonhole answers with a refusal, because a clasped envelope comes out of
+ * its box like any other and only stops at the clasp — where the wrong word
+ * gets the same silence, in her hand rather than on the wall. See
+ * OpeningSequence.tsx.
+ */
+
 /** BRIEF §9: roughly 120 pigeonholes. Slots are numbered 1–120. */
 const SLOT_COUNT = 120;
 
@@ -14,12 +31,6 @@ const SLOTS = Array.from({ length: SLOT_COUNT }, (_, index) => index + 1);
 interface ShelfWallProps {
   /** Every published item, or null while wall.json is still in flight. */
   entries: WallEntry[] | null;
-  /**
-   * The blob UUIDs whose keys have been published. This is the ONLY thing that
-   * separates a sealed envelope from an openable one. See the note at the top
-   * of slotState.ts.
-   */
-  published: Set<string>;
   /** Items she has already opened, by blob. They have left the wall for good. */
   openedBlobs: Set<string>;
   onOpenLetter: (entry: WallEntry) => void;
@@ -43,15 +54,8 @@ interface ShelfWallProps {
  * stays perfectly still — she is looking up and down inside a piece of
  * furniture, not scrolling a page.
  */
-export default function ShelfWall({
-  entries,
-  published,
-  openedBlobs,
-  onOpenLetter,
-}: ShelfWallProps) {
+export default function ShelfWall({ entries, openedBlobs, onOpenLetter }: ShelfWallProps) {
   const [selected, setSelected] = useState<number | null>(null);
-  /** Bumped on every tap of a sealed envelope, to replay its refusal. */
-  const [refusal, setRefusal] = useState<{ slot: number; nonce: number } | null>(null);
 
   /*
    * There is deliberately no loading spinner and no error message. If
@@ -71,21 +75,15 @@ export default function ShelfWall({
     (slot: number, state: SlotState) => {
       setSelected((current) => (current === slot ? null : slot));
 
+      /*
+       * Every envelope on the wall comes out when she taps it, clasped or not.
+       * A protected one goes to its clasp a moment later — in her hand, at the
+       * stage, not here. BRIEF §10 counts it as Available and §11 puts the
+       * clasp at step 4 of the opening, after the envelope has been removed.
+       */
       if (state === 'ready') {
         const entry = slotEntries.get(slot);
         if (entry !== undefined) onOpenLetter(entry);
-        return;
-      }
-
-      /*
-       * A sealed envelope answers, it just does not open — it shifts in the
-       * slot and settles back, and that is the whole of the reply. No error
-       * text, no explanation: BRIEF §8.1 asks for the same physical refusal a
-       * sealed envelope gives, and being told off would make a refusal feel
-       * like a failure rather than a locked thing.
-       */
-      if (state === 'sealed') {
-        setRefusal((current) => ({ slot, nonce: (current?.nonce ?? 0) + 1 }));
       }
 
       /*
@@ -116,11 +114,9 @@ export default function ShelfWall({
                     entry={entry}
                     state={deriveSlotState({
                       entry,
-                      isPublished: entry !== undefined && published.has(entry.blob),
                       isRead: entry !== undefined && openedBlobs.has(entry.blob),
                     })}
                     selected={selected === slot}
-                    refuseNonce={refusal?.slot === slot ? refusal.nonce : 0}
                     onSelect={handleSelect}
                   />
                 );

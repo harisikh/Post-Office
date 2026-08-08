@@ -23,23 +23,38 @@
  *   - the manifest is `[]`        → SILENT. wall.json is `[]`, the build
  *                                   succeeds, and the site is a wall of empty
  *                                   pigeonholes with no error anywhere.
- *   - a key does not match its blob → SILENT AND WORSE. wall.json is correct,
- *                                   keys.json is full, the site looks perfect,
- *                                   and every envelope she taps fails to open.
+ *   - a key does not open its blob → SILENT AND WORSE. wall.json is correct,
+ *                                   the site looks perfect, and every envelope
+ *                                   she taps fails to open.
  *
- * That last one is the reason this file decrypts. Checking that a key is a
- * 44-character base64 string proves nothing; the only proof that a key belongs
- * to the blob it names is using it.
+ * That last one is the reason this file decrypts. Checking that a password is a
+ * non-empty string proves nothing; the only proof that a key belongs to the
+ * blob it names is using it.
  *
- * It used to be a near-certainty that this meant a stale CI secret. It no
- * longer can — there is no secret. What it means now is that the manifest and
- * public/sealed/ have drifted apart: an older manifest restored over a newer
- * one, a blob edited by hand, a half-finished seal. The fix is the same either
- * way, and it is `npm run seal`.
+ * ---------------------------------------------------------------------------
+ * WHAT THE PASSWORD MODEL ADDED HERE.
  *
- * NOTHING DECRYPTED HERE IS EVER PRINTED. The plaintext is parsed to confirm it
- * is a well-formed payload and then dropped. Failures are reported by blob-id
- * prefix, never by id, label or content.
+ * Three new ways to be quietly wrong, all of them invisible in the browser:
+ *
+ *   · A PROTECTED ITEM THAT OPENS WITH THE SITE KEY. The wall draws a clasp,
+ *     the browser asks for a password, and the item is readable by anyone who
+ *     never answers. Nothing about the site looks wrong. This is checked by
+ *     attempting exactly that and requiring it to fail.
+ *
+ *   · A CHANGED PASSWORD THAT WAS NEVER RE-SEALED. The manifest says one word,
+ *     the blob was encrypted under another, and the word I would give her opens
+ *     nothing. There is no message the site could show for this — a wrong
+ *     password is silent by design (BRIEF §8.1) — so a real password failure
+ *     and a typo are the same experience for her. Only this check separates
+ *     them, and only before it ships.
+ *
+ *   · A PASSWORD SITTING IN public/. Swept by tools/build-wall.mjs at publish
+ *     time and by tools/verify-dist.mjs against the built output. Not repeated
+ *     here; this file's job is the manifest and the blobs.
+ *
+ * NOTHING DECRYPTED HERE IS EVER PRINTED, and neither is any password. The
+ * plaintext is parsed to confirm it is a well-formed payload and then dropped.
+ * Failures are reported by blob-id prefix, never by id, label, hint or content.
  */
 
 import { readFile, readdir } from 'node:fs/promises';
@@ -47,14 +62,22 @@ import { createDecipheriv } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+import { deriveKey, isKeyMaterial, readSiteKey } from './keys.mjs';
+
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 
 const SOURCE_MANIFEST = path.join(root, 'content/manifest.source.json');
 const SEALED_DIR = path.join(root, 'public/sealed');
 
-/** Fields without which an item cannot be published or drawn. */
-const REQUIRED = ['id', 'slot', 'blob', 'seed', 'key'];
+/**
+ * Fields without which an item cannot be published or drawn.
+ *
+ * `key` has left this list, and that is the password model in one line: there
+ * is no per-item key any more. An unprotected item is opened by the one site
+ * key, and a protected item's key does not exist until she types the word.
+ */
+const REQUIRED = ['id', 'slot', 'blob', 'seed'];
 
 const problems = [];
 function fail(message) {
@@ -64,23 +87,27 @@ function fail(message) {
 /** A short, non-identifying handle for error messages. */
 const ref = (blob) => (typeof blob === 'string' ? `blob ${blob.slice(0, 8)}…` : 'an entry');
 
-function decrypts(file, keyB64) {
-  const key = Buffer.from(keyB64, 'base64');
+/**
+ * Decrypts a blob with a key, and answers only whether it worked.
+ *
+ * The payload is parsed to confirm the shape and then dropped on the floor
+ * unread. Nothing in this file ever holds a letter body for longer than the
+ * expression it appears in.
+ */
+function decrypts(file, key) {
   if (key.length !== 32) return false;
 
-  const iv = Buffer.from(file.iv, 'base64');
-  const raw = Buffer.from(file.ct, 'base64');
-  if (raw.length < 17) return false;
-
   try {
-    const decipher = createDecipheriv('aes-256-gcm', key, iv);
+    const raw = Buffer.from(file.ct, 'base64');
+    if (raw.length < 17) return false;
+
+    const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(file.iv, 'base64'));
     decipher.setAuthTag(raw.subarray(raw.length - 16));
     const plaintext = Buffer.concat([
       decipher.update(raw.subarray(0, raw.length - 16)),
       decipher.final(),
     ]).toString('utf8');
 
-    /* Parsed to confirm the shape, then dropped on the floor unread. */
     const payload = JSON.parse(plaintext);
     return typeof payload.body === 'string' && payload.body.length > 0;
   } catch {
@@ -98,7 +125,8 @@ async function main() {
     console.error(
       '[preflight] content/manifest.source.json is not on disk.\n' +
         '           It is gitignored, so a fresh checkout will not have it — restore it\n' +
-        '           from your offline backup, alongside content/letters/.',
+        '           from your offline backup, alongside content/letters/ and\n' +
+        '           content/site.key.',
     );
     process.exit(1);
   }
@@ -133,7 +161,32 @@ async function main() {
     process.exit(1);
   }
 
-  // --- 2. every entry is complete and well-formed -------------------------
+  // --- 2. the site key ------------------------------------------------------
+  //
+  // Every unprotected item on the wall is encrypted under it, and it is not in
+  // the repository. A checkout without it can build a site in which nothing at
+  // all opens, and the only symptom is envelopes that refuse.
+
+  const siteKeyB64 = await readSiteKey();
+
+  if (siteKeyB64 === null) {
+    console.error(
+      '[preflight] content/site.key is not on disk.\n' +
+        '           It is gitignored, like the manifest — restore it from your offline\n' +
+        '           backup. Every unprotected item is encrypted under it, and without it\n' +
+        '           nothing on the wall can be opened or re-sealed.',
+    );
+    process.exit(1);
+  }
+
+  if (!isKeyMaterial(siteKeyB64)) {
+    console.error('[preflight] content/site.key is not a base64 AES-256 key (32 bytes).');
+    process.exit(1);
+  }
+
+  const siteKey = Buffer.from(siteKeyB64, 'base64');
+
+  // --- 3. every entry is complete and well-formed -------------------------
 
   const seenBlobs = new Set();
   const seenSlots = new Set();
@@ -164,6 +217,59 @@ async function main() {
       fail(`${ref(entry.blob)} is a Heart Letter with no label`);
     }
 
+    /*
+     * A LEFTOVER KEY IN THE MANIFEST.
+     *
+     * Every entry used to carry one. Nothing does now, and tools/seal.mjs
+     * deletes the field on every run — so one that is still here means the
+     * manifest predates the password model and has not been re-sealed since.
+     * Its blobs are therefore also from before the split, which means nothing
+     * on the wall opens.
+     */
+    if (entry.key !== undefined) {
+      fail(
+        `${ref(entry.blob)} still carries a per-item "key". That field was removed by the ` +
+          `password model — run "npm run seal" to re-seal under the new key paths.`,
+      );
+    }
+
+    /* ---- the clasp, the hint, and the word ------------------------------ */
+
+    if (entry.protected !== undefined && typeof entry.protected !== 'boolean') {
+      fail(`${ref(entry.blob)} has a "protected" that is not true or false`);
+    }
+
+    if (entry.protected === true) {
+      if (typeof entry.password !== 'string' || entry.password.trim() === '') {
+        fail(`${ref(entry.blob)} is protected but has no password — nothing could open it`);
+      }
+      if (typeof entry.hint !== 'string' || entry.hint.trim() === '') {
+        fail(`${ref(entry.blob)} is protected but has no hint — she would have nothing to go on`);
+      }
+      /*
+       * BRIEF §8.1 asks for short single words, five or six letters, because
+       * that is what keeps the stamp-wheel a stamp-wheel rather than a dial you
+       * type on. This warns rather than fails: it is a design constraint on the
+       * device that has not been built yet, and a seven-letter word is not a
+       * broken site. It will start mattering the session the wheels appear.
+       */
+      const word = typeof entry.password === 'string' ? entry.password.trim() : '';
+      if (word.length > 6 || /\s/.test(word)) {
+        console.warn(
+          `[preflight] warning: ${ref(entry.blob)} has a password that is long or has a space ` +
+            `in it. BRIEF §8.1 wants five or six letters, one word — the stamp-wheel needs ` +
+            `one wheel per letter.`,
+        );
+      }
+    } else {
+      if (entry.password !== undefined) {
+        fail(`${ref(entry.blob)} has a password but is not marked protected — the word does nothing`);
+      }
+      if (entry.hint !== undefined) {
+        fail(`${ref(entry.blob)} has a hint but is not protected — there is nothing to hint at`);
+      }
+    }
+
     if (seenBlobs.has(entry.blob)) fail(`${ref(entry.blob)} appears twice`);
     seenBlobs.add(entry.blob);
 
@@ -172,7 +278,7 @@ async function main() {
     seenSlots.add(entry.slot);
   }
 
-  // --- 3. the manifest matches the blobs on disk --------------------------
+  // --- 4. the manifest matches the blobs on disk --------------------------
 
   let onDisk;
   try {
@@ -197,6 +303,8 @@ async function main() {
 
   const diskSet = new Set(onDisk.map((name) => name.slice(0, -5)));
   let decryptFailures = 0;
+  let clasped = 0;
+  let open = 0;
 
   for (const entry of manifest) {
     if (!diskSet.has(entry.blob)) {
@@ -205,17 +313,70 @@ async function main() {
     }
 
     const file = JSON.parse(await readFile(path.join(SEALED_DIR, `${entry.blob}.json`), 'utf-8'));
+    const hasKdf = file.kdf !== undefined && file.kdf !== null;
 
-    if (!decrypts(file, entry.key)) {
-      decryptFailures++;
-      fail(`${ref(entry.blob)}: its key does not decrypt its blob`);
+    /*
+     * THE BLOB AND THE MANIFEST MUST AGREE ABOUT WHICH SIDE OF THE SPLIT THIS
+     * ITEM IS ON. They can disagree in both directions and both are bad:
+     *
+     *   manifest says protected, blob has no salt  → sealed under the site key.
+     *     The clasp is drawn, the password is asked for, and it protects
+     *     nothing. This is the dangerous direction.
+     *
+     *   manifest says open, blob has a salt        → sealed under a password
+     *     that the manifest no longer holds. Nobody can ever open it.
+     */
+    if (entry.protected === true && !hasKdf) {
+      fail(
+        `${ref(entry.blob)}: the manifest says it is protected but its blob was sealed under ` +
+          `the site key. Anyone who loads the page can read it. Run "npm run seal".`,
+      );
+      continue;
+    }
+    if (entry.protected !== true && hasKdf) {
+      fail(
+        `${ref(entry.blob)}: its blob is password-sealed but the manifest has no password ` +
+          `for it. Nothing can open it. Run "npm run seal".`,
+      );
+      continue;
+    }
+
+    if (hasKdf) {
+      clasped += 1;
+
+      /* The word in the manifest is the word that opens the blob. */
+      if (!decrypts(file, deriveKey(entry.password, file.kdf.salt))) {
+        decryptFailures += 1;
+        fail(
+          `${ref(entry.blob)}: its password does not open its blob — the manifest and ` +
+            `public/sealed/ have drifted apart`,
+        );
+      }
+
+      /* And the site key does not. This is the attack, run against itself. */
+      if (decrypts(file, siteKey)) {
+        fail(
+          `${ref(entry.blob)}: IS CLASPED BUT THE SITE KEY OPENS IT. Its password protects ` +
+            `nothing. Run "npm run seal".`,
+        );
+      }
+    } else {
+      open += 1;
+
+      if (!decrypts(file, siteKey)) {
+        decryptFailures += 1;
+        fail(
+          `${ref(entry.blob)}: the site key does not open its blob — either content/site.key ` +
+            `is the wrong one, or the blob predates it. Run "npm run seal".`,
+        );
+      }
     }
   }
 
   if (decryptFailures > 0) {
     fail(
-      `${decryptFailures} key(s) do not match the blobs on disk — the manifest and ` +
-        `public/sealed/ have drifted apart. Run "npm run seal".`,
+      `${decryptFailures} blob(s) could not be opened by the key that is supposed to open ` +
+        `them. Run "npm run seal".`,
     );
   }
 
@@ -227,8 +388,10 @@ async function main() {
     process.exit(1);
   }
 
-  console.log(`[preflight] manifest parsed, every entry complete`);
-  console.log(`[preflight] every key verified against its blob`);
+  console.log('[preflight] manifest parsed, every entry complete');
+  console.log(`[preflight] ${open} item(s) open under the site key, verified`);
+  console.log(`[preflight] ${clasped} clasped item(s) open under their password and NOT under`);
+  console.log('[preflight] the site key — both directions verified');
   console.log(`[preflight] ${manifest.length} envelope(s) will be on the wall`);
 }
 

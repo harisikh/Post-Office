@@ -19,11 +19,11 @@
  * out in full.
  *
  * So the browser's name for an item is its `blob` — the random UUID naming its
- * sealed payload, deliberately derived from nothing. It is the key into
- * keys.json, the filename in public/sealed/, and the key under which her saved
- * history records that she opened it. The readable id exists only in the
- * private manifest and in the filenames under content/letters/, neither of
- * which is ever committed or served.
+ * sealed payload, deliberately derived from nothing. It is the filename in
+ * public/sealed/ and the key under which her saved history records that she
+ * opened it. The readable id exists only in the private manifest and in the
+ * filenames under content/letters/, neither of which is ever committed or
+ * served.
  *
  * ---------------------------------------------------------------------------
  * THE DATES ARE GONE.
@@ -61,6 +61,31 @@ export interface ManifestEntry {
   seed: string;
   /** The situation written on the face of the envelope (BRIEF §5.1). */
   label?: string;
+  /**
+   * True if a brass clasp holds this envelope shut (BRIEF §8.1). Published, as
+   * the clasp itself is: she can see it from across the room.
+   */
+  protected?: boolean;
+  /**
+   * THE PASSWORD. The single most dangerous field in this project.
+   *
+   * It exists in exactly one place — content/manifest.source.json, which is
+   * gitignored and never leaves the author's machine — and it must never be
+   * written anywhere else. Not into wall.json, not into a blob, not into a log
+   * line, not into a comment. tools/build-wall.mjs and tools/verify-dist.mjs
+   * both sweep for its literal value and fail the build if it appears in
+   * public/ or dist/.
+   *
+   * It is also the only copy. The key derived from it is never stored, so
+   * losing this word destroys the item as surely as a fire would (BRIEF §8.1).
+   * Back the manifest up.
+   */
+  password?: string;
+  /**
+   * What the clasp wants, written in ink beside it. Published, and meant to be:
+   * she does not need the password to know a hint is there (BRIEF §8.1).
+   */
+  hint?: string;
   envelope: string;
   paper: string;
   handwriting: string;
@@ -70,8 +95,6 @@ export interface ManifestEntry {
   series?: string;
   /** Position within the series, 1-based. */
   seriesIndex?: number;
-  /** AES-256 key, base64. Never leaves this file. */
-  key: string;
 }
 
 /**
@@ -101,4 +124,30 @@ export interface WallEntry {
    * and a later phase may want to know one when it sees it.
    */
   heart?: true;
+  /**
+   * True if a brass clasp holds this envelope shut (BRIEF §8.1).
+   *
+   * Published on purpose. The clasp is meant to be visible from across the
+   * room, long before she is close enough to read anything — that is how she
+   * tells a protected envelope from an ordinary one without a badge or a label
+   * saying "locked".
+   *
+   * The browser uses this to DRAW a clasp and to know it should ask her for a
+   * word. It does not use it to choose a decryption path: that decision is
+   * taken from the sealed file itself, which cannot be wrong about how it was
+   * sealed. See src/data/letterBody.ts.
+   */
+  protected?: true;
+  /**
+   * What the clasp wants, in ink beside it, present only on protected items.
+   *
+   * Published, and this is not a leak. BRIEF §8.1 wants her to be able to read
+   * a hint with the reading glass without holding the password — the hint is
+   * one more line of writing on an envelope, like the situation line above it,
+   * and it is meaningless to anyone who does not know what it refers to.
+   *
+   * The password itself is never in this file, or in any file the browser can
+   * reach. See the sweeps in tools/build-wall.mjs and tools/verify-dist.mjs.
+   */
+  hint?: string;
 }

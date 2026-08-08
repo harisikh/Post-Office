@@ -401,7 +401,70 @@
 }
 
 /* ---------------------------------------------------------------------
+ * THE HINT — a second line of ink, under the first.
+ *
+ * BRIEF §8.1 puts a hint on every protected envelope and §10.1 says she reads
+ * it with the same glass she reads everything else with. So it is the SAME
+ * element as the situation line, at the same true-to-the-object scale, moved
+ * down and set a little smaller and a little paler — the way a second thought
+ * added under an address actually looks, rather than a caption.
+ *
+ * Sized in cqh like its sibling, so it is illegible strokes on the wall and a
+ * readable line under the lens without either being decided separately.
+ * ------------------------------------------------------------------- */
+
+.hint {
+  /* Below the situation line, allowing for that line running to two rows. */
+  top: calc(var(--env-ink-top) + 22cqh);
+  /* Slightly indented, the way an afterthought sits under what it answers. */
+  left: calc(var(--env-ink-left) + 3%);
+
+  font-size: 6cqh;
+  /* Fainter: written later, with whatever pen was to hand. */
+  color: color-mix(in srgb, var(--ink-900) calc(var(--env-ink-alpha) * 76%), transparent);
+}
+
+/* ---------------------------------------------------------------------
+ * THE BRASS CLASP — PLACEHOLDER (BRIEF §8.1).
+ *
+ * >>> This is deliberately plain and is not the design. <<<
+ *
+ * The brief wants a small brass clasp threaded through the flap, visible from
+ * across the room, and releasing into the opening sequence when the stamp-wheel
+ * comes down. The clasp and the wheel are one object designed together, and
+ * that happens in the session that builds the wheel.
+ *
+ * What is here is the minimum that makes a protected envelope PHYSICALLY
+ * distinguishable rather than badged, so the rest of the plumbing can be built
+ * and tested against something real: a small brass bar lying across the flap,
+ * where the clasp will be. Nothing about its shape, finish or lighting has been
+ * designed. Replace it wholesale.
+ * ------------------------------------------------------------------- */
+
+.clasp {
+  position: absolute;
+  left: 50%;
+  top: calc(var(--env-twine-y) - 9%);
+  width: 13%;
+  height: 5%;
+  transform: translateX(-50%);
+
+  background: var(--brass-500);
+  border-radius: 1px;
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 224, 170, 0.5),
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.4);
+}
+
+/* ---------------------------------------------------------------------
  * SEALED — set back, out of the light.
+ *
+ * NOT CURRENTLY USED. The 'sealed' slot state was removed with public/keys.json
+ * — see the note at the top of src/data/slotState.ts — because every envelope
+ * on the wall can now be opened, clasp or no clasp. Kept because the lighting
+ * it describes (an envelope standing at the back of an unlit box) is the right
+ * answer to a question this project will ask again: the in-transit docket card
+ * of BRIEF §7 sits in exactly that position.
  * ------------------------------------------------------------------- */
 
 .sealed {

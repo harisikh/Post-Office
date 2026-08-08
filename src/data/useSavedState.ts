@@ -22,8 +22,7 @@ import { fromSlip, load, merge, save, toSlip, withOpened } from './savedState';
  * wrongness that stops a place feeling real.
  *
  * There is therefore no loading state here and nothing to wait for. Compare
- * useWall and usePublished, which fetch over the network and cannot promise
- * this.
+ * useWall, which fetches over the network and cannot promise this.
  *
  * ---------------------------------------------------------------------------
  * THE WRITE IS ALLOWED TO FAIL AND NOBODY IS TOLD.

@@ -346,7 +346,7 @@
  * ------------------------------------------------------------------- */
 
 /* ---------------------------------------------------------------------
- * THE WRITING ON THE FRONT — Heart Letters only.
+ * THE WRITING ON THE FRONT — wherever there is any.
  *
  * Cut from the same variables as the wall envelope's, so this is the same
  * handwriting in the same place on the same paper, at hand size. The design
@@ -382,6 +382,54 @@
    */
   pointer-events: none;
   user-select: none;
+}
+
+/*
+ * The hint, under the situation line. Same element, same ink, moved down and
+ * set a little smaller — matching .hint in Envelope.module.css exactly, because
+ * this is the same writing on the same envelope at a different size. If one of
+ * the two changes, the other has to change with it or the object visibly
+ * rewrites itself as she picks it up.
+ */
+.hint {
+  top: calc(var(--env-ink-top) + 22cqh);
+  left: calc(var(--env-ink-left) + 3%);
+  font-size: 6cqh;
+  color: color-mix(in srgb, var(--ink-900) calc(var(--env-ink-alpha) * 76%), transparent);
+}
+
+/* ---------------------------------------------------------------------
+ * THE CLASP ENTRY — PLACEHOLDER. NOT DESIGNED. DELETE ON SIGHT.
+ *
+ * The stamp-wheel of BRIEF §8.1 replaces every rule in this block. What is here
+ * is a text box and a button, positioned over the envelope so it is reachable,
+ * and given no appearance at all beyond what the browser supplies.
+ *
+ * It is left deliberately, visibly plain rather than half-dressed in the
+ * project's tokens. A partly-styled form would be the thing most likely to
+ * survive by looking acceptable, and this must not survive.
+ * ------------------------------------------------------------------- */
+
+.clasp {
+  position: absolute;
+  left: 50%;
+  bottom: 8%;
+  transform: translateX(-50%);
+  z-index: 3;
+
+  display: flex;
+  gap: 6px;
+}
+
+.claspField {
+  width: 9rem;
+  font: inherit;
+  font-size: 16px; /* iOS zooms the page for anything smaller in a focused field */
+}
+
+.claspPress {
+  font: inherit;
+  font-size: 16px;
 }
 
 .fibre {

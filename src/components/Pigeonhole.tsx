@@ -17,12 +17,21 @@ import styles from './Pigeonhole.module.css';
  * entering it), never the whole wall.
  */
 
+/**
+ * What a screen reader is told is in the box.
+ *
+ * A clasped envelope gets its own wording rather than a suffix, because "an
+ * envelope you can open, clasped" describes two things and a clasped envelope
+ * is one thing. It still says she can open it — BRIEF §10 counts a protected
+ * item as Available, and the clasp is a step in opening it, not a refusal.
+ */
 const DESCRIPTION: Record<SlotState, string> = {
   empty: 'empty',
-  sealed: 'a sealed envelope',
   ready: 'an envelope you can open',
   read: 'empty',
 };
+
+const CLASPED_DESCRIPTION = 'an envelope held with a brass clasp';
 
 interface PigeonholeProps {
   /** The engraved number, 1–120. */
@@ -30,21 +39,12 @@ interface PigeonholeProps {
   entry: WallEntry | undefined;
   state: SlotState;
   selected: boolean;
-  /**
-   * Bumped by the wall each time she taps *this* sealed box, and 0 otherwise.
-   *
-   * A CSS animation will not replay just because a class was re-applied to an
-   * element that never went away, and she is going to tap a sealed envelope
-   * more than once. Using this as the envelope's React key remounts it, which
-   * is what actually restarts the refusal. It costs three spans, and only for
-   * the single box she is touching.
-   */
-  refuseNonce: number;
   onSelect: (slot: number, state: SlotState) => void;
 }
 
-function Pigeonhole({ number, entry, state, selected, refuseNonce, onSelect }: PigeonholeProps) {
-  const showEnvelope = state === 'sealed' || state === 'ready';
+function Pigeonhole({ number, entry, state, selected, onSelect }: PigeonholeProps) {
+  const showEnvelope = state === 'ready';
+  const clasped = showEnvelope && entry?.protected === true;
 
   /*
    * WHATEVER IS WRITTEN ON THE ENVELOPE, IF ANYTHING IS.
@@ -72,6 +72,24 @@ function Pigeonhole({ number, entry, state, selected, refuseNonce, onSelect }: P
    */
   const line = showEnvelope ? entry?.label : undefined;
 
+  /*
+   * THE HINT IS SAID OUT LOUD, for the same reason the situation line is.
+   *
+   * BRIEF §8.1 says she should be able to read a hint without holding the
+   * password, and §10.1 makes the reading glass the way she does it. A screen
+   * reader cannot use a magnifier — so if the hint existed only as ink on the
+   * envelope, it would be information available to sighted visitors and to
+   * nobody else, and the clasped envelopes would be the ones she had no way in
+   * to. It is said here, one box at a time, when she reaches it.
+   */
+  const hint = clasped ? entry?.hint : undefined;
+
+  const description = clasped ? CLASPED_DESCRIPTION : DESCRIPTION[state];
+
+  const parts = [`Pigeonhole ${number}`, description];
+  if (line !== undefined) parts.push(`marked “${line}”`);
+  if (hint !== undefined) parts.push(`the hint reads “${hint}”`);
+
   return (
     <button
       type="button"
@@ -95,22 +113,12 @@ function Pigeonhole({ number, entry, state, selected, refuseNonce, onSelect }: P
        * Said here it arrives the same way it does on the wall: one box at a
        * time, when she reaches it, never as a list read out in advance.
        */
-      aria-label={
-        line === undefined
-          ? `Pigeonhole ${number}, ${DESCRIPTION[state]}`
-          : `Pigeonhole ${number}, ${DESCRIPTION[state]}, marked “${line}”`
-      }
+      aria-label={parts.join(', ')}
       aria-pressed={selected}
       onClick={() => onSelect(number, state)}
     >
       {showEnvelope && entry !== undefined && (
-        <Envelope
-          key={refuseNonce}
-          seed={entry.seed}
-          sealed={state === 'sealed'}
-          refusing={refuseNonce > 0}
-          line={line}
-        />
+        <Envelope seed={entry.seed} line={line} clasped={clasped} hint={hint} />
       )}
 
       {/*

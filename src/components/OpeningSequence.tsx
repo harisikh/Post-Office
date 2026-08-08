@@ -1,4 +1,4 @@
-import type { CSSProperties, KeyboardEvent, PointerEvent } from 'react';
+import type { CSSProperties, FormEvent, KeyboardEvent, PointerEvent } from 'react';
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { PanInfo } from 'framer-motion';
 import { motion, useAnimationControls, useMotionValue, useTransform } from 'framer-motion';
@@ -9,14 +9,15 @@ import type { OpeningPhase } from './LetterStage';
 import styles from './OpeningSequence.module.css';
 
 /**
- * THE ENVELOPE IN HER HAND, AND THE FOUR THINGS SHE DOES TO IT.
+ * THE ENVELOPE IN HER HAND, AND THE THINGS SHE DOES TO IT.
  *
- *   lift    she pulls it up out of the slot          (BRIEF §10.3)
- *   thread  she draws the loose end sideways         (BRIEF §10.4)
- *   flap    she lifts the flap open                  (BRIEF §10.6)
- *   draw    she pulls the page up and out            (BRIEF §10.7)
+ *   lift    she pulls it up out of the slot          (BRIEF §11.3)
+ *   clasp   she gives it the word — protected only   (BRIEF §11.4)
+ *   thread  she draws the loose end sideways         (BRIEF §11.5)
+ *   flap    she lifts the flap open                  (BRIEF §11.7)
+ *   draw    she pulls the page up and out            (BRIEF §11.8)
  *
- * Between thread and flap the wax gives way on its own (BRIEF §10.5). That
+ * Between thread and flap the wax gives way on its own (BRIEF §11.6). That
  * one is a beat rather than a gesture, and deliberately so: the thread was
  * what held the seal under tension, so the seal breaking is a *consequence*
  * of what she just did, not a separate act. Asking her to also prise the wax
@@ -63,6 +64,16 @@ interface OpeningSequenceProps {
   /** False until the letter body has arrived; the page will not come out. */
   canDraw: boolean;
   prefersReduced: boolean;
+  /**
+   * Called with a word she wants to try against the clasp.
+   *
+   * It returns nothing, and there is deliberately no companion callback saying
+   * whether it worked. A right word makes the letter arrive and the stage moves
+   * on; a wrong one does nothing at all, which is the whole of BRIEF §8.1's
+   * refusal. Nothing in this component is told which happened, so nothing in
+   * this component can accidentally report it.
+   */
+  onTryPassword: (password: string) => void;
   onAdvance: () => void;
   onPutBack: () => void;
   /** Called when the envelope has finished going home and may be unmounted. */
@@ -75,11 +86,14 @@ export default function OpeningSequence({
   leaving,
   canDraw,
   prefersReduced,
+  onTryPassword,
   onAdvance,
   onPutBack,
   onGone,
 }: OpeningSequenceProps) {
   const envelopeRef = useRef<HTMLDivElement>(null);
+  /** What she has typed at the clasp so far. Never leaves this component. */
+  const [typed, setTyped] = useState('');
 
   /*
    * Every travel distance in this component is a fraction of the envelope's
@@ -141,6 +155,29 @@ export default function OpeningSequence({
    */
   const envY = useMotionValue(0);
   const envRotate = useTransform(envY, [0, -rise], [90, 0]);
+
+  /*
+   * ALREADY IN HER HAND, WHEN THE STAGE DID NOT OPEN AT THE BEGINNING.
+   *
+   * A protected letter re-read from the archive opens straight at the clasp:
+   * she owns it, so the lifting gesture is skipped, but the word is not (see
+   * LetterStage.tsx). The envelope therefore has to START out of the slot and
+   * turned upright — otherwise it would sit filed on its short edge with a
+   * clasp entry floating over it, which is a picture of nothing.
+   *
+   * Written once, on mount, after the layout effect above has measured the
+   * envelope and `rise` is a real number. A ref rather than a phase check
+   * because during the ordinary sequence `onAdvance` fires in the same tick as
+   * `envelope.start`, so there is one render where the phase is past 'lift' and
+   * the envelope is still animating up from zero — a phase-based version would
+   * snap it to the top mid-flight and eat the whole gesture.
+   */
+  const startedInHand = useRef(phase !== 'presenting' && phase !== 'lift');
+  useLayoutEffect(() => {
+    if (!startedInHand.current || rise <= 0) return;
+    startedInHand.current = false;
+    envY.set(-rise);
+  }, [rise, envY]);
 
   /* --- the three handles, each reading its own travel ------------------- */
   const threadX = useMotionValue(0);
@@ -321,7 +358,34 @@ export default function OpeningSequence({
     [],
   );
 
+  /*
+   * She presses the clasp.
+   *
+   * The field is NOT cleared afterwards, and that is a decision rather than an
+   * omission. Clearing it would be the interface telling her she was wrong —
+   * the one thing BRIEF §8.1 forbids — and would also make trying "sunflower"
+   * after "sunflowers" mean retyping the whole word. If the word was right the
+   * stage moves on and the field goes with it; if it was not, what she typed is
+   * still sitting there, exactly as it would be on a real dial she had set.
+   */
+  const pressClasp = useCallback(
+    (event: FormEvent) => {
+      event.preventDefault();
+      onTryPassword(typed);
+    },
+    [onTryPassword, typed],
+  );
+
   const dragEnabled = !leaving && phase !== 'presenting';
+
+  /**
+   * Still closed the way it came off the wall: twine on, clasp on, writing
+   * showing. Everything drawn on the front of the envelope is gated on this,
+   * because the moment the flap starts to lift, the paper all of it is written
+   * on is swinging up and away — ink that stayed behind would be ink floating
+   * off the thing it was written on.
+   */
+  const tied = phase === 'lift' || phase === 'clasp' || phase === 'thread';
 
   return (
     <motion.div
@@ -420,13 +484,27 @@ export default function OpeningSequence({
         is swinging up and away, and ink that stayed behind on the body would be
         ink floating off the thing it was written on.
       ---------------------------------------------------------------- */}
-      {(phase === 'lift' || phase === 'thread') &&
-        entry.heart === true &&
-        entry.label !== undefined && (
-          <span className={styles.ink} aria-hidden="true">
-            {entry.label}
-          </span>
-        )}
+      {tied && entry.label !== undefined && (
+        <span className={styles.ink} aria-hidden="true">
+          {entry.label}
+        </span>
+      )}
+
+      {/* ----------------------------------------------------------------
+        AND THE HINT, on the same paper, in the same ink.
+
+        The hint is not a prompt attached to the input below — it is a line
+        written on the envelope, which is what BRIEF §8.1 says it is, and it is
+        already on this envelope out on the wall where she read it with the
+        glass. It has to still be here in her hand for the same reason the
+        situation line does: the object may not change between the shelf and
+        her hands, or it stops being an object.
+      ---------------------------------------------------------------- */}
+      {tied && entry.hint !== undefined && (
+        <span className={`${styles.ink} ${styles.hint}`} aria-hidden="true">
+          {entry.hint}
+        </span>
+      )}
 
       {/* ----------------------------------------------------------------
         THE TWINE — wound round the envelope, knot resting on the front.
@@ -437,7 +515,7 @@ export default function OpeningSequence({
         read as going around the object. The knot must NOT be clipped: it is
         the handle, and she drags it out past that same edge.
       ---------------------------------------------------------------- */}
-      {(phase === 'lift' || phase === 'thread') && (
+      {tied && (
         <>
           <motion.span
             className={styles.twineClip}
@@ -465,6 +543,61 @@ export default function OpeningSequence({
             <span className={styles.threadKnot} aria-hidden="true" />
           </motion.span>
         </>
+      )}
+
+      {/* ----------------------------------------------------------------
+        THE BRASS CLASP — PLACEHOLDER (BRIEF §8.1, §11.4).
+
+        >>> Everything visible here is temporary and none of it is designed. <<<
+
+        The brief asks for a stamp-wheel: a small brass device with five or six
+        rotating letter wheels, which she turns to spell the word and then
+        presses down like cancelling a postage stamp. It is one object with the
+        clasp, and the two are designed together in the session that builds it.
+
+        What is here instead is a text box and a button, because the plumbing
+        underneath — deriving the key, attempting the decrypt, and the silence
+        when it fails — is what this session is for, and it has to be testable
+        before there is a wheel to test it with. It will be deleted wholesale.
+
+        WHAT IS NOT PLACEHOLDER, AND MUST SURVIVE THE REPLACEMENT:
+
+          · there is no error text anywhere in this block, and no element that
+            could hold one. A wrong word leaves the phase unchanged and nothing
+            re-renders. See the effect in LetterStage.tsx.
+          · there is no attempt counter, no disabling, no throttle. She can
+            press it forever.
+          · the clasp does not prevent putting the envelope back. The envelope
+            underneath is still draggable and downward still means the same
+            thing it means at every other step.
+          · the hint is NOT rendered here. It is ink on the envelope, above,
+            where it also is on the wall — not a caption belonging to a form.
+
+        The field is `type="text"`, not `type="password"`. Nothing is being
+        protected from a shoulder-surfer in her own bedroom, and a row of dots
+        would be a browser's idea of a secret rather than a word she is
+        spelling out on a dial. It also lets autocomplete stay off honestly.
+      ---------------------------------------------------------------- */}
+      {phase === 'clasp' && (
+        <form className={styles.clasp} onSubmit={pressClasp} onPointerDown={stopBubble}>
+          <input
+            className={styles.claspField}
+            type="text"
+            value={typed}
+            onChange={(event) => setTyped(event.target.value)}
+            /* Her phone will capitalise this anyway; the key is derived from
+             * the normalised word, so it genuinely does not matter. See
+             * normalisePassword in src/data/password.ts. */
+            autoCapitalize="none"
+            autoCorrect="off"
+            spellCheck={false}
+            autoComplete="off"
+            aria-label="The word that releases the clasp"
+          />
+          <button className={styles.claspPress} type="submit">
+            Press
+          </button>
+        </form>
       )}
 
       {/* ----------------------------------------------------------------

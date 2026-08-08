@@ -20,17 +20,32 @@ import styles from './LetterStage.module.css';
  * survive a year (BRIEF §2). A sequence you *perform* is still yours on the
  * fiftieth letter, because your hands are doing it.
  *
- * So four of the eight steps are gestures she makes:
+ * So five of the steps are gestures she makes:
  *
  *   3. the envelope is removed  →  she lifts it out of the slot
- *   4. the thread unties        →  she pulls the loose end
- *   6. the envelope opens       →  she lifts the flap
- *   7. the letter unfolds       →  she draws the page out
+ *   4. the clasp is released    →  she gives it the word (protected only)
+ *   5. the thread unties        →  she pulls the loose end
+ *   7. the envelope opens       →  she lifts the flap
+ *   8. the letter unfolds       →  she draws the page out
  *
- * The other four are consequences, and consequences are the one thing that
+ * The rest are consequences, and consequences are the one thing that
  * legitimately plays on its own: the box sliding out when she taps it (2),
- * the wax giving way once the thread stops holding it (5), the page unfolding
- * once it is clear of the envelope (7), and the ink arriving (8).
+ * the wax giving way once the thread stops holding it (6), the page unfolding
+ * once it is clear of the envelope, and the ink arriving.
+ *
+ * ---------------------------------------------------------------------------
+ * THE CLASP IS A STEP IN OPENING, NOT A DOOR IN FRONT OF IT.
+ *
+ * BRIEF §11 puts it at step 4, and where it sits is the whole of its meaning. A
+ * protected letter is not a letter she is refused — it is a letter she takes
+ * out of the wall, holds, reads the hint on, and then gives the word to. The
+ * pigeonhole does not behave differently; the envelope does not stay in its
+ * box; nothing about the wall says "you may not have this one". §10 counts it
+ * as Available for exactly that reason.
+ *
+ * And when the word is wrong, nothing happens. Not a message, not a shake, not
+ * a count — the clasp holds, the way a real one would, and she can try again
+ * as many times as she likes. See the effect below.
  *
  * ---------------------------------------------------------------------------
  * DOWN MEANS PUT IT BACK.
@@ -69,10 +84,25 @@ import styles from './LetterStage.module.css';
  * because putting a letter down is not a performance either time.
  */
 
-export type OpeningPhase = 'presenting' | 'lift' | 'thread' | 'flap' | 'draw' | 'reading';
+export type OpeningPhase =
+  | 'presenting'
+  | 'lift'
+  | 'clasp'
+  | 'thread'
+  | 'flap'
+  | 'draw'
+  | 'reading';
 
-/** The ceremony, in order. Never skipped; only ever stepped through. */
-const PHASES: OpeningPhase[] = ['presenting', 'lift', 'thread', 'flap', 'draw', 'reading'];
+/**
+ * The ceremony, in order. Never skipped; only ever stepped through.
+ *
+ * `clasp` is BRIEF §11 step 4 — "if it's protected, the brass clasp is released
+ * first" — and it sits exactly where the brief puts it: after the envelope is
+ * out of the slot and before the thread unties. An unprotected envelope walks
+ * straight past it (see `next` below), so there is one list rather than two and
+ * no branch anywhere that could put the steps in a different order.
+ */
+const PHASES: OpeningPhase[] = ['presenting', 'lift', 'clasp', 'thread', 'flap', 'draw', 'reading'];
 
 interface LetterStageProps {
   entry: WallEntry;
@@ -101,14 +131,69 @@ export default function LetterStage({
   onClose,
 }: LetterStageProps) {
   const prefersReduced = useReducedMotion() ?? false;
-  const { body, status } = useLetterBody(entry.blob);
 
-  const [phase, setPhase] = useState<OpeningPhase>(ceremony ? 'presenting' : 'reading');
+  const clasped = entry.protected === true;
+
+  /*
+   * THE WORD SHE TYPED, AND WHERE IT LIVES.
+   *
+   * Here, in component state, for as long as this stage is mounted, and
+   * absolutely nowhere else. It is not saved, not put in her history, not
+   * cached between openings, and not lifted into the room. Closing the letter
+   * unmounts this component and the word goes with it — so re-opening a
+   * protected letter from the archive asks for it again, which is correct: BRIEF
+   * §8.1 gives the key no storage of any kind, and a "remember this" would be
+   * exactly that storage wearing a friendlier name.
+   *
+   * Null means she has not tried yet. An unprotected letter never leaves null.
+   */
+  const [password, setPassword] = useState<string | null>(null);
+
+  /*
+   * A clasped envelope fetches nothing until she has typed something. Passing
+   * null here is the hook's "nothing selected" case — see useLetterBody.ts —
+   * so an unopened protected item does not touch the network at all, and the
+   * blob it names is never even requested.
+   */
+  const { body, status } = useLetterBody(clasped && password === null ? null : entry.blob, password);
+
+  /*
+   * WHERE THE STAGE OPENS.
+   *
+   *   first time            → 'presenting', and the whole ceremony follows
+   *   re-read, unprotected  → 'reading'. She owns it; see the note above.
+   *   re-read, PROTECTED    → 'clasp'. She owns it, and she still has to give
+   *                           it the word.
+   *
+   * That last case is not a ceremony being re-imposed on her, and the
+   * distinction matters. The gestures are skipped exactly as they are for any
+   * other re-read — no lifting, no thread, no flap. What cannot be skipped is
+   * the word, because BRIEF §8.1 gives the derived key no storage of any kind:
+   * it existed in memory while she was reading and it is genuinely gone now.
+   * There is nothing this component could do to remember it that would not be
+   * the storage the brief forbids.
+   */
+  const [phase, setPhase] = useState<OpeningPhase>(
+    ceremony ? 'presenting' : clasped ? 'clasp' : 'reading',
+  );
   const [leaving, setLeaving] = useState(false);
 
-  const advance = useCallback(() => {
-    setPhase((current) => PHASES[Math.min(PHASES.indexOf(current) + 1, PHASES.length - 1)]);
-  }, []);
+  /**
+   * The next phase after this one, skipping the clasp on an envelope that has
+   * no clasp on it.
+   *
+   * A single list with one skip rather than two lists, so there is no way for
+   * the protected and unprotected ceremonies to drift into different orders.
+   */
+  const next = useCallback(
+    (current: OpeningPhase): OpeningPhase => {
+      const step = PHASES[Math.min(PHASES.indexOf(current) + 1, PHASES.length - 1)];
+      return step === 'clasp' && !clasped ? 'thread' : step;
+    },
+    [clasped],
+  );
+
+  const advance = useCallback(() => setPhase(next), [next]);
 
   const close = useCallback(() => setLeaving(true), []);
 
@@ -123,6 +208,37 @@ export default function LetterStage({
     const timer = window.setTimeout(() => setPhase('lift'), prefersReduced ? 0 : 620);
     return () => window.clearTimeout(timer);
   }, [phase, prefersReduced]);
+
+  /* ------------------------------------------------------------------
+   * THE CLASP GIVES WAY, OR NOTHING HAPPENS.
+   *
+   * This is the entire wrong-password behaviour, and its whole design is in
+   * what it does NOT contain. There is no else branch. There is no error state
+   * read anywhere, no counter, no timeout, no message, no shake. A wrong word
+   * produces exactly one thing: the phase does not change, so the clasp is
+   * still there and the envelope is still shut.
+   *
+   * BRIEF §8.1 asks for "the same physical refusal a sealed envelope gives —
+   * the seal simply doesn't break", and a real clasp does not tell you it was
+   * the wrong key. She can try as many times as she likes; nothing counts, and
+   * nothing gets worse.
+   *
+   * The right word is recognised by the only thing that could honestly
+   * recognise it: the payload actually decrypting. AES-GCM is authenticated, so
+   * "the letter came out" and "the key was correct" are the same event, and
+   * there is nothing here comparing her word to a stored one — there is no
+   * stored one to compare it to.
+   * ---------------------------------------------------------------- */
+  useEffect(() => {
+    if (phase !== 'clasp' || status !== 'ready') return;
+    /*
+     * On a first opening the clasp hands over to the thread, which is BRIEF
+     * §11's order. On a re-read there is no thread to untie and no flap to
+     * lift — the word was the only thing left between her and a letter she
+     * already owns, so the page is what comes next.
+     */
+    setPhase(ceremony ? 'thread' : 'reading');
+  }, [phase, status, ceremony]);
 
   /*
    * She has the page. That is what "read" means, and it is recorded here
@@ -300,6 +416,14 @@ export default function LetterStage({
             leaving={leaving}
             canDraw={canDraw}
             prefersReduced={prefersReduced}
+            /*
+             * The attempt goes straight into state and nothing comes back.
+             * There is no return value to inspect and no callback saying
+             * whether it worked, because "whether it worked" is not a thing
+             * this component is allowed to report — the effect above watches
+             * for the letter arriving, and silence is the other outcome.
+             */
+            onTryPassword={setPassword}
             onAdvance={advance}
             onPutBack={close}
             onGone={onClose}

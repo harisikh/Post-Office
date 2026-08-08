@@ -34,18 +34,6 @@ interface EnvelopeProps {
    */
   seed: string;
   /**
-   * Sealed sits back in the slot, in the box's shadow. Ready sits forward at
-   * the mouth, catching the lamp. That difference is the whole signal — see
-   * Envelope.module.css.
-   */
-  sealed: boolean;
-  /**
-   * True for the one render after she taps a sealed envelope. The caller is
-   * responsible for remounting this component when it wants the refusal to
-   * play again — see Pigeonhole.tsx.
-   */
-  refusing?: boolean;
-  /**
    * The situation written on the face (BRIEF §5.1), where the manifest wrote
    * one. Absent for envelopes that carry no line; that is now an ordinary
    * difference between two pieces of mail rather than the category tell it used
@@ -69,21 +57,45 @@ interface EnvelopeProps {
    * seeded lean, so it is plainly the same envelope, just held.
    */
   upright?: boolean;
+  /**
+   * THE BRASS CLASP (BRIEF §8.1).
+   *
+   * An ordinary envelope is closed with the string tie. A protected one is
+   * additionally closed with a small brass clasp threaded through the flap, and
+   * the brief is specific about why it is a physical object rather than a
+   * badge: she can see it from across the room, long before she is close enough
+   * to read anything.
+   *
+   * WHAT IS HERE IS A PLACEHOLDER and is meant to be replaced. It marks the
+   * envelope so the two kinds are distinguishable and so the rest of the
+   * plumbing has something to hang on; the real clasp — the one that releases
+   * when the stamp-wheel comes down — is designed alongside the wheel.
+   */
+  clasped?: boolean;
+  /**
+   * What the clasp wants, in ink beside the situation line.
+   *
+   * Rendered as ink on the envelope, at true envelope scale, exactly like the
+   * situation line above it — so it is a few illegible strokes on the wall and
+   * a readable line under the reading glass, with nothing revealed on tap and
+   * no second device to learn. That is BRIEF §8.1 and §10.1 agreeing: "no new
+   * device, no second glass, just the existing lens brought over a different
+   * envelope."
+   */
+  hint?: string;
 }
 
 export default function Envelope({
   seed,
-  sealed,
-  refusing = false,
   line,
   upright = false,
+  clasped = false,
+  hint,
 }: EnvelopeProps) {
   return (
     <span
       className={
-        `${styles.envelope} ${sealed ? styles.sealed : styles.ready}` +
-        (refusing ? ` ${styles.refusing}` : '') +
-        (upright ? ` ${styles.upright}` : '')
+        `${styles.envelope} ${styles.ready}` + (upright ? ` ${styles.upright}` : '')
       }
       style={envelopeVars(seed) as CSSProperties}
       /*
@@ -102,7 +114,9 @@ export default function Envelope({
       <span className={styles.bottomFlap} />
       <span className={styles.flap} />
       {line !== undefined && <span className={styles.ink}>{line}</span>}
+      {hint !== undefined && <span className={`${styles.ink} ${styles.hint}`}>{hint}</span>}
       <span className={styles.twine} />
+      {clasped && <span className={styles.clasp} />}
       <span className={styles.wax} />
     </span>
   );

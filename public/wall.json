@@ -36,7 +36,9 @@
     "blob": "b8d99f6e-e606-483e-b814-450822af9790",
     "slot": 45,
     "seed": "22142b011d74f214d5a",
-    "label": "For the day we talk about the future"
+    "label": "For the day we talk about the future",
+    "protected": true,
+    "hint": "the first thing we would buy for it"
   },
   {
     "blob": "e463129b-539e-42ee-8a9d-a6e3e58ea86e",
@@ -49,7 +51,9 @@
     "slot": 56,
     "seed": "5113f1dd5569068cf6c",
     "label": "Open when you can't sleep",
-    "heart": true
+    "heart": true,
+    "protected": true,
+    "hint": "what I would steal from you at 3am"
   },
   {
     "blob": "2893b267-85f1-41c5-aff2-716197355a26",

@@ -8,10 +8,32 @@
 #     cron here would just redeploy identical output every night and bring
 #     back the 60-day Pages inactivity problem the old workflow existed
 #     partly to avoid.
-#   - no secret. The private manifest (content/manifest.source.json) never
-#     enters this checkout, on purpose — see the dated note in .gitignore.
-#     public/wall.json and public/sealed/ are committed, and are everything
-#     this workflow needs to build and verify a real, working site.
+#   - ONE secret, and only one: POST_OFFICE_SITE_KEY. This workflow used to
+#     have none at all, and losing that is worth explaining.
+#
+#     BRIEF §8.2 encrypts every unprotected item under a single site key that
+#     is baked into the JavaScript bundle at build time. The build therefore
+#     needs that key, and the key cannot live in the repository — if it did,
+#     it would be sitting next to the committed public/sealed/ blobs it opens,
+#     and the encryption would protect nothing from anybody reading the repo,
+#     which is its one and only job. So it is gitignored (content/site.key)
+#     and handed to this workflow as a repository secret instead.
+#
+#     Note what this secret is NOT: it is not a secret from her. It ships
+#     inside the bundle, so every visitor to the live site already has it.
+#     It is a secret from GitHub's file listing. See tools/keys.mjs.
+#
+#     The private manifest (content/manifest.source.json) still never enters
+#     this checkout, and neither do the PASSWORDS in it — those are the keys
+#     that actually protect something (§8.1), and no CI job needs or gets
+#     them. public/wall.json and public/sealed/ are committed, and with the
+#     site key are everything this workflow needs to build and verify a real,
+#     working site.
+#
+#     TO SET IT UP (once): repository → Settings → Secrets and variables →
+#     Actions → New repository secret. Name it POST_OFFICE_SITE_KEY, and paste
+#     the single line from your local content/site.key as the value. Until you
+#     do, the build step below fails with a message saying exactly this.
 #
 # Failure notifications: GitHub e-mails you when a workflow you can access
 # fails, IF that's turned on in your notification settings. There is no
@@ -72,17 +94,28 @@ jobs:
           echo "::error::This is a deliberate failure, requested manually, to confirm the failure notification still works. Nothing is actually broken."
           exit 1
 
+      # vite.config.ts reads this and substitutes it into the bundle. Without
+      # it the build refuses to run rather than shipping a site in which no
+      # unclasped envelope opens and nothing says why.
       - name: Build (type-check + bundle)
         run: npm run build
+        env:
+          POST_OFFICE_SITE_KEY: ${{ secrets.POST_OFFICE_SITE_KEY }}
 
       # The deploy gate. content/manifest.source.json never reaches this
-      # checkout, so this runs in its fallback mode — keys come from the
-      # committed public/keys.json instead of the private manifest. See the
-      # note at the top of tools/verify-dist.mjs for exactly what that does
-      # and doesn't check. If this step fails, the job stops here: nothing
-      # is uploaded and the deploy job below never runs.
+      # checkout, so this runs in its CI mode: it verifies every unprotected
+      # blob with the site key, verifies that every CLASPED blob refuses that
+      # same key, and sweeps dist/ for letter text in the clear. What it
+      # cannot do here is open the clasped blobs or sweep for passwords —
+      # neither is possible without the manifest, and the manifest is never
+      # coming. See the note at the top of tools/verify-dist.mjs.
+      #
+      # If this step fails, the job stops here: nothing is uploaded and the
+      # deploy job below never runs.
       - name: Verify dist (deploy gate)
         run: npm run verify:dist
+        env:
+          POST_OFFICE_SITE_KEY: ${{ secrets.POST_OFFICE_SITE_KEY }}
 
       - name: Upload dist as the Pages artifact
         uses: actions/upload-pages-artifact@v3

@@ -2,12 +2,11 @@
 /**
  * build-wall.mjs
  * ---------------------------------------------------------------------------
- * Reads content/manifest.source.json (private, gitignored) and writes the
- * published artifacts the browser is allowed to read:
+ * Reads content/manifest.source.json (private, gitignored) and writes the one
+ * published artifact the browser is allowed to read:
  *
  *   public/wall.json   — one entry per item, carrying what is needed to DRAW a
  *                        pigeonhole and nothing more. See PUBLISHED SHAPE.
- *   public/keys.json   — the decryption key for each item, by blob UUID.
  *
  * The sealed blobs themselves are written by tools/seal.mjs, which must run
  * first. `npm run publish` runs both, in that order.
@@ -25,24 +24,22 @@
  * to the site (BRIEF §15). Nothing runs on a schedule.
  *
  * ---------------------------------------------------------------------------
- * KEYS.JSON IS ON ITS WAY OUT, AND IS STILL HERE ON PURPOSE.
+ * KEYS.JSON IS GONE.
  *
- * Under the new protection model no per-item key should be published at all:
- * BRIEF §8.1 derives a protected item's key from its password, and §8.2 gives
- * everything else a single key shipped with the site. Neither exists yet — both
- * belong to the encryption phase.
+ * It was the last remnant of the date-locked design: one key per item, all of
+ * them published, ungated. Previous versions of this comment said it should be
+ * deleted by the session that built password-derived keys, and this is that
+ * session, so it is deleted — both the writing of it and the file itself, on
+ * every run, so a checkout still carrying one cleans itself the first time it
+ * publishes.
  *
- * So this file still writes the per-item map, ungated, because deleting it now
- * would leave a wall of envelopes that nothing on earth can open. It is the
- * last remnant of the date-locked design and it should be removed by the
- * session that builds password-derived keys, which has to touch this path
- * anyway.
+ * What replaced it is the split in BRIEF §8, and NEITHER HALF OF IT IS A
+ * PUBLISHED JSON FILE:
  *
- * What HAS changed is what it means. It is no longer a lock — there is nothing
- * withheld from it and no schedule behind it. It is exactly BRIEF §8.2's
- * shipped key, spelled as one key per item instead of one key overall, and
- * nothing more should ever be claimed for it than §8.2 claims: it stops the
- * contents being readable by someone browsing the repository. That is all.
+ *   · the site key (§8.2) is baked into the JavaScript bundle at build time
+ *     from content/site.key, which is gitignored. See tools/keys.mjs.
+ *   · a protected item's key (§8.1) is derived in her browser from the password
+ *     she types. It is never written down anywhere by anything.
  *
  * ---------------------------------------------------------------------------
  * PUBLISHED SHAPE.
@@ -50,11 +47,19 @@
  * Assume she reads wall.json. The question is not "what is convenient to
  * publish" but "what is the least that can be published and still draw a wall".
  *
- *   blob   the UUID naming the sealed file, and the item's only public name
- *   slot   which pigeonhole it stands in
- *   seed   an opaque token describing what the envelope looks like
- *   label  the situation written on the face, where there is one
- *   heart  true for a Heart Letter
+ *   blob       the UUID naming the sealed file, and the item's only public name
+ *   slot       which pigeonhole it stands in
+ *   seed       an opaque token describing what the envelope looks like
+ *   label      the situation written on the face, where there is one
+ *   heart      true for a Heart Letter
+ *   protected  true if a brass clasp holds this envelope shut
+ *   hint       what the clasp wants, written in ink beside it
+ *
+ * The last two are new and they are DELIBERATELY PUBLIC. BRIEF §8.1 puts the
+ * clasp where she can see it from across the room and the hint where the
+ * reading glass can read it, which means both have to reach the browser. The
+ * password does not, ever — see the sweep at the bottom of this file, which
+ * fails the build rather than trusting the whitelist to have held.
  *
  * BRIEF §8 narrowed what is secret to one thing — CONTENT — so several fields
  * that used to be stripped could now be published without harm. They are still
@@ -69,8 +74,8 @@
  *                 the manifest for the phase that reveals the thread.
  *   pages, assets how long it is and what is inside it. Both are answered by
  *                 opening it, which is the point of opening it.
- *   key           not because it is withheld — every key is in keys.json — but
- *                 because it belongs in one file, not two.
+ *   password      the one field in this project that must never be published,
+ *                 written down twice, or logged. It is the key.
  *
  * LABELS ARE NO LONGER HEART-ONLY.
  *
@@ -85,7 +90,7 @@
  * reading glass, and she decides for herself whether today is the day.
  */
 
-import { readFile, writeFile, rm } from 'node:fs/promises';
+import { readFile, writeFile, readdir, rm, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -93,12 +98,14 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 
 const SOURCE_MANIFEST = path.join(root, 'content/manifest.source.json');
-const OUT_WALL = path.join(root, 'public/wall.json');
-const OUT_KEYS = path.join(root, 'public/keys.json');
+const PUBLIC_DIR = path.join(root, 'public');
+const OUT_WALL = path.join(PUBLIC_DIR, 'wall.json');
 
 /* Phase 6's plaintext publishing, removed rather than left to rot on disk. */
-const DEFUNCT_LETTERS_DIR = path.join(root, 'public/letters');
-const DEFUNCT_PUBLISHED = path.join(root, 'public/published.json');
+const DEFUNCT_LETTERS_DIR = path.join(PUBLIC_DIR, 'letters');
+const DEFUNCT_PUBLISHED = path.join(PUBLIC_DIR, 'published.json');
+/* The per-item key map, removed by the session that made it unnecessary. */
+const DEFUNCT_KEYS = path.join(PUBLIC_DIR, 'keys.json');
 
 /**
  * THE STYLE CODES.
@@ -156,6 +163,103 @@ function packStyle(entry) {
   return `${palette.toString(16)}${paper.toString(16)}${hand.toString(16)}${entry.seed}`;
 }
 
+/* ---------------------------------------------------------------------------
+ * NO PASSWORD MAY REACH ANY FILE THAT IS NOT content/.
+ *
+ * The whitelist below already makes it impossible for `password` to be copied
+ * into a wall entry, and that is the check that is supposed to hold. This is
+ * the one that runs anyway.
+ *
+ * The difference matters because the whitelist checks a FIELD NAME and this
+ * checks a VALUE. They fail in different ways. A whitelist protects against the
+ * obvious mistake — someone widens the published shape without thinking. It
+ * does nothing at all about a password that arrives somewhere by another road:
+ * typed into a hint by accident, left in a debug file, pasted into a letter
+ * body during editing, or — the one that actually happened, on the very
+ * session that wrote this function — COPIED INTO A DOCUMENTATION EXAMPLE.
+ *
+ * That last one is why this sweeps the whole project and not just public/.
+ * The first version read public/ alone, which is where a published secret
+ * would do its damage, and it was blind to a real password sitting in README.md
+ * next to its real hint — committed, public, and past the only check looking
+ * for it. A password is a leak wherever it is written down twice, not only
+ * where it gets served.
+ *
+ * WHAT IS SKIPPED, and why each one is safe:
+ *
+ *   content/   the passwords legitimately live here, in the private manifest.
+ *              This is the one directory whose whole job is holding them, and
+ *              it is gitignored.
+ *   .git/      the history. This check cannot fix the past, and reading it
+ *              would report every already-committed mistake forever.
+ *   node_modules, dist/  not authored here; dist/ has its own sweep in
+ *              tools/verify-dist.mjs, run against the real build output.
+ *
+ * IT NEVER PRINTS THE PASSWORD IT MATCHED. It names the file and the item's id,
+ * which is enough to fix it, and would be enough to leak it if the id were the
+ * secret — it is not; the password is, and the password stays unprinted.
+ *
+ * Short passwords make this a little jumpy on purpose. A six-letter English
+ * word can appear inside ordinary prose by coincidence, and if it does, this
+ * fails the build and you change the password — which is the right outcome. A
+ * word common enough to collide with a sentence someone wrote by accident is a
+ * word not worth protecting a letter with.
+ * ------------------------------------------------------------------------- */
+
+const SWEEP_SKIP = new Set(['.git', 'node_modules', 'dist', 'content']);
+
+async function sweepable(dir) {
+  const found = [];
+  for (const name of await readdir(dir)) {
+    if (SWEEP_SKIP.has(name)) continue;
+    const full = path.join(dir, name);
+    if ((await stat(full)).isDirectory()) found.push(...(await sweepable(full)));
+    else found.push(full);
+  }
+  return found;
+}
+
+async function sweepForPasswords(manifest) {
+  const secrets = manifest
+    .filter((entry) => typeof entry.password === 'string' && entry.password.trim() !== '')
+    /* Both what was authored and what she will actually type, since the two
+     * differ by case and whitespace and either one leaking is a leak. */
+    .map((entry) => ({
+      id: entry.id,
+      forms: [
+        ...new Set([entry.password.toLowerCase(), entry.password.trim().toLowerCase()]),
+      ],
+    }));
+
+  if (secrets.length === 0) return 0;
+
+  const files = await sweepable(root);
+  const leaks = [];
+
+  for (const file of files) {
+    const text = await readFile(file, 'utf-8').catch(() => null);
+    if (text === null) continue;
+    const haystack = text.toLowerCase();
+
+    for (const secret of secrets) {
+      if (secret.forms.some((form) => haystack.includes(form))) {
+        leaks.push(`${path.relative(root, file)} contains the password for "${secret.id}"`);
+      }
+    }
+  }
+
+  if (leaks.length > 0) {
+    throw new Error(
+      `A PASSWORD IS WRITTEN DOWN OUTSIDE content/. Nothing has been published.\n` +
+        `  · ${[...new Set(leaks)].join('\n  · ')}\n` +
+        `Remove it. If the file is already committed, CHANGE THE PASSWORD too — ` +
+        `deleting a line does not remove it from the git history.`,
+    );
+  }
+
+  return files.length;
+}
+
 async function main() {
   const raw = await readFile(SOURCE_MANIFEST, 'utf-8');
   const manifest = JSON.parse(raw);
@@ -170,8 +274,8 @@ async function main() {
    * particular file it is the difference between the design holding for a year
    * and leaking the first time someone adds a field. A `delete`-based version
    * publishes every new manifest field by default and only withholds the ones
-   * it was told about — so the day an entry gains `voiceNote: true`, that ships,
-   * and nobody finds out. This version withholds everything by default. A new
+   * it was told about — so the day an entry gains `password`, that ships, and
+   * nobody finds out. This version withholds everything by default. A new
    * field has to be deliberately added here to escape.
    */
   const wallEntries = manifest
@@ -180,6 +284,19 @@ async function main() {
 
       if (typeof entry.label === 'string') published.label = entry.label;
       if (entry.category === 'heart') published.heart = true;
+
+      /*
+       * The clasp and what it wants. Both are meant to be seen: §8.1 is
+       * explicit that she should not need the password to know a hint is there.
+       *
+       * Written as `true` rather than passing the manifest value through, so
+       * that a stray `"protected": "yes"` cannot reach the browser as a truthy
+       * string that the wall would then have to guess about.
+       */
+      if (entry.protected === true) {
+        published.protected = true;
+        published.hint = entry.hint;
+      }
 
       return published;
     })
@@ -199,11 +316,11 @@ async function main() {
    * What this no longer checks is field ORDER. It used to demand that every
    * entry be key-for-key and order-for-order identical, because a Time Letter
    * and a Surprise Letter had to be impossible to tell apart. Both categories
-   * are gone, entries legitimately differ now (a label here, a heart flag
-   * there), and the only thing still worth enforcing is that nothing outside
-   * the list gets out.
+   * are gone, entries legitimately differ now (a label here, a clasp there),
+   * and the only thing still worth enforcing is that nothing outside the list
+   * gets out.
    */
-  const ALLOWED = new Set(['blob', 'slot', 'seed', 'label', 'heart']);
+  const ALLOWED = new Set(['blob', 'slot', 'seed', 'label', 'heart', 'protected', 'hint']);
 
   for (const entry of wallEntries) {
     for (const key of Object.keys(entry)) {
@@ -218,44 +335,45 @@ async function main() {
 
   await writeFile(OUT_WALL, `${JSON.stringify(wallEntries, null, 2)}\n`);
 
-  // --- public/keys.json ----------------------------------------------------
+  // --- what used to be published here, removed -----------------------------
   //
-  // Every key, every run. See the note at the top of this file: this is the
-  // shipped key of BRIEF §8.2 wearing the old per-item shape, and it is the
-  // piece the encryption phase is expected to replace.
+  // public/letters/*.md and public/published.json were phase 6's rehearsal: the
+  // bodies of letters, in the clear, in the deployed site. public/keys.json was
+  // the date-locked design's per-item key map. Nothing reads any of them any
+  // more, and a stale copy sitting in public/ would be readable by anyone who
+  // guessed the filename.
   //
-  // Keyed by blob UUID rather than by item id, for the same reason wall.json
-  // has no ids in it.
-
-  const keys = {};
-  for (const entry of manifest) {
-    if (typeof entry.key !== 'string' || entry.key === '') {
-      throw new Error(`${entry.id}: no key in the manifest — run "npm run seal" first`);
-    }
-    keys[entry.blob] = entry.key;
-  }
-
-  await writeFile(OUT_KEYS, `${JSON.stringify(keys, null, 2)}\n`);
-
-  // --- phase 6's plaintext, removed ----------------------------------------
-  //
-  // public/letters/*.md and public/published.json were the rehearsal: the
-  // bodies of letters, in the clear, in the deployed site. Nothing reads them
-  // any more, and a stale copy sitting in public/ would be readable by anyone
-  // who guessed the filename — which, since they were named by id, is
-  // guessable.
+  // keys.json is the one that matters most to remove rather than merely stop
+  // writing: a leftover copy would still open every blob it names, and those
+  // blobs have been re-sealed under different keys, so it would be a file full
+  // of dead keys that LOOKS like a file full of live ones.
   //
   // Removed on every run rather than once by hand, so a checkout that still has
   // them cleans itself the first time it publishes.
 
   await rm(DEFUNCT_LETTERS_DIR, { recursive: true, force: true });
   await rm(DEFUNCT_PUBLISHED, { force: true });
+  await rm(DEFUNCT_KEYS, { force: true });
+
+  // --- and finally, the value-level check ----------------------------------
+  //
+  // Last, deliberately: it sweeps public/ as it now stands, after this run has
+  // written and deleted everything it is going to.
+
+  const swept = await sweepForPasswords(manifest);
+
+  const clasped = wallEntries.filter((entry) => entry.protected === true).length;
 
   console.log(`[build-wall] wall.json: ${wallEntries.length} envelopes on the wall`);
-  console.log(`[build-wall] keys.json: ${Object.keys(keys).length} keys`);
+  console.log(`[build-wall] ${clasped} of them clasped, each with a published hint`);
+  console.log(
+    swept === 0
+      ? '[build-wall] no passwords in the manifest, so nothing to sweep for'
+      : `[build-wall] no password is written down outside content/ (${swept} files read)`,
+  );
 }
 
 main().catch((err) => {
-  console.error('[build-wall] failed:', err);
+  console.error('[build-wall] failed:', err.message ?? err);
   process.exitCode = 1;
 });

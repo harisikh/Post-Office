@@ -3,7 +3,6 @@ import { AnimatePresence } from 'framer-motion';
 
 import type { WallEntry } from '../data/types';
 import { useWall } from '../data/useWall';
-import { usePublished } from '../data/usePublished';
 import { useSavedState } from '../data/useSavedState';
 import { todayISO } from '../data/savedState';
 import ArchiveDrawer from './ArchiveDrawer';
@@ -58,11 +57,14 @@ interface Reading {
 export default function PostOffice() {
   const { entries } = useWall();
   /*
-   * Which letters have a published key. The ONLY thing separating a sealed
-   * envelope from an openable one — no date is consulted in the browser. See
-   * the note at the top of src/data/slotState.ts.
+   * There is no second fetch here any more.
+   *
+   * The room used to also load public/keys.json, because which items had a
+   * published key was the only thing separating a sealed envelope from an
+   * openable one. That file is gone (BRIEF §8.1/§8.2) and with it the whole
+   * question: every item on the wall can be opened, and what a clasped one
+   * wants is asked for later, in her hand. See src/data/slotState.ts.
    */
-  const published = usePublished();
   /* What she has opened, and when. Read synchronously, before the first paint. */
   const saved = useSavedState();
 
@@ -139,12 +141,7 @@ export default function PostOffice() {
 
       <PendantLamp />
 
-      <ShelfWall
-        entries={entries}
-        published={published}
-        openedBlobs={openedBlobs}
-        onOpenLetter={openFresh}
-      />
+      <ShelfWall entries={entries} openedBlobs={openedBlobs} onOpenLetter={openFresh} />
 
       <Counter>
         {/*

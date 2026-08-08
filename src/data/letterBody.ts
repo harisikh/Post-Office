@@ -1,23 +1,55 @@
 /**
  * OPENING A SEALED LETTER.
  *
- * Fetches one payload from public/sealed/<blob>.json, finds its key in
- * keys.json, and decrypts it with WebCrypto (AES-256-GCM, BRIEF §8). The
- * plaintext never touches the network and never touches storage — it exists in
- * memory, for as long as she is holding the letter, and nowhere else.
+ * Fetches one payload from public/sealed/<blob>.json and decrypts it with
+ * WebCrypto (AES-256-GCM, BRIEF §8). The plaintext never touches the network
+ * and never touches storage — it exists in memory, for as long as she is
+ * holding the letter, and nowhere else.
  *
- * The signature is unchanged from phase 6: a string in, the letter's text out.
- * Everything above this — useLetterBody, LetterStage, Letter, the paginator —
- * is untouched by phase 7 and does not know that encryption happened. What
- * changed is that the string is now a blob UUID rather than a letter id, and
- * that the file it names is unreadable without a key.
+ * ---------------------------------------------------------------------------
+ * WHICH KEY, DECIDED BY THE FILE AND NOT BY THE CALLER.
+ *
+ * A blob says which side of BRIEF §8's split it is on, in the clear, by whether
+ * it carries a `kdf` block:
+ *
+ *   no kdf   →  the site key opens it (§8.2). See src/data/siteKey.ts, and read
+ *               the note there about what that key does and does not protect.
+ *
+ *   a kdf    →  its key is derived from the password she typed and the salt in
+ *               that block (§8.1). If no password has been typed, this function
+ *               stops before it decrypts anything.
+ *
+ * The decision is taken HERE, from the file, rather than from wall.json's
+ * `protected` flag that the caller already knows about. That is deliberate.
+ * wall.json is convenience data for drawing a wall; the blob is the thing being
+ * opened. If the two ever disagreed — a flag edited, a build half-done — taking
+ * the caller's word for it would mean trying the site key against a
+ * password-sealed blob and quietly failing, or worse, not trying the password
+ * on an item that needed one. The file cannot be wrong about how it was sealed.
+ *
+ * ---------------------------------------------------------------------------
+ * A WRONG PASSWORD IS NOT AN ERROR. IT IS A CLASP THAT DID NOT OPEN.
+ *
+ * Every path out of here that is not a decrypted letter rejects with the same
+ * flat, wordless error. Nothing in the project renders it — LetterStage reads
+ * only `status` and `body` — so what she sees is an envelope that stays shut.
+ *
+ * BRIEF §8.1 is explicit: no error text, no "incorrect password", no attempt
+ * counter. She can try as many times as she likes, and every wrong try produces
+ * exactly what a real locked envelope produces, which is nothing.
+ *
+ * There is also no branch here for "wrong password" versus "corrupt file"
+ * versus "no key at all", and there must not be. AES-GCM is authenticated: a
+ * tampered blob and a wrong key fail identically, by design, and reporting
+ * which is which would be handing an attacker an oracle. She gets an envelope
+ * that does not open. Anyone poking at it gets exactly the same thing.
  *
  * ---------------------------------------------------------------------------
  * WHAT THE PAYLOAD IS, AND WHY IT IS NOT JUST THE MARKDOWN.
  *
  * Decrypted, a payload is JSON:
  *
- *     { "v": 1, "body": "…markdown…", "assets": [], "pad": "AAAA…" }
+ *     { "v": 2, "body": "…markdown…", "assets": [], "pad": "AAAA…" }
  *
  * `body` is the letter exactly as authored, INCLUDING its `<!-- page -->`
  * markers — it is a JSON string, so it survives the round trip byte for byte,
@@ -35,55 +67,41 @@
  * a blob's length says nothing about the letter inside it. See PAD_BUCKETS in
  * tools/seal.mjs. It is ignored here and it is why this parses JSON rather than
  * reading the plaintext as markdown directly.
- *
- * ---------------------------------------------------------------------------
- * FAILURE IS SILENT, AND IT LEAVES THE LETTER SHUT.
- *
- * Every path out of here that is not a decrypted letter rejects with the same
- * flat, wordless error. Nothing in the project renders it — LetterStage reads
- * only `status` and `body`, and a letter that has not arrived simply cannot be
- * drawn out of its envelope, which is a truthful thing for a stuck page to do.
- *
- * There is no branch here for "wrong key" versus "corrupt file" versus "no
- * key at all", and there must not be. AES-GCM is authenticated: a tampered
- * blob and a wrong key fail identically, by design, and reporting which is
- * which would be handing an attacker an oracle. She gets an envelope that does
- * not open. Anyone poking at it gets exactly the same thing.
  */
 
-import { fetchKeys } from './keys';
+import { base64ToBytes, deriveKey, importSiteKey } from './password';
+import type { Kdf } from './password';
+import { SITE_KEY } from './siteKey';
 
 /** Deliberately says nothing. Never shown to her; never shown to anyone. */
 const SHUT = 'sealed';
 
-/**
- * Backed by an explicit ArrayBuffer rather than `new Uint8Array(length)`.
- *
- * Both produce the same bytes, but the plain form is typed as possibly sitting
- * on a SharedArrayBuffer, and WebCrypto will not accept one — shared memory can
- * be written by another thread mid-operation, so the platform refuses it. This
- * spelling says which kind of buffer it is, and the calls below then type-check
- * without a cast pretending to know something the compiler does not.
- */
-function base64ToBytes(value: string): Uint8Array<ArrayBuffer> {
-  const binary = atob(value);
-  const bytes = new Uint8Array(new ArrayBuffer(binary.length));
-  for (let i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
-  return bytes;
+/** The shape of a sealed blob file, as tools/seal.mjs writes it. */
+interface SealedFile {
+  v?: number;
+  iv?: unknown;
+  ct?: unknown;
+  kdf?: unknown;
+}
+
+function isKdf(value: unknown): value is Kdf {
+  if (typeof value !== 'object' || value === null) return false;
+  const { salt } = value as { salt?: unknown };
+  return typeof salt === 'string' && salt !== '';
 }
 
 /**
  * Fetches and decrypts one letter's body.
  *
- * `blob` is the UUID from wall.json — both the filename in public/sealed/ and
- * the lookup into keys.json. A letter whose key has not been published yet
- * gets no further than the first check, having fetched nothing at all.
+ * `blob` is the UUID from wall.json — the filename in public/sealed/.
+ *
+ * `password` is what she typed at the clasp, or null. Passing null for a
+ * protected item is not an error condition to report; it is the ordinary state
+ * of an item she has not tried to open yet, and the caller is expected to
+ * simply not ask until she has. See the note on the blob argument in
+ * useLetterBody.ts.
  */
-export async function fetchLetterBody(blob: string): Promise<string> {
-  const keys = await fetchKeys();
-  const key = keys.get(blob);
-  if (key === undefined) throw new Error(SHUT);
-
+export async function fetchLetterBody(blob: string, password: string | null): Promise<string> {
   /*
    * crypto.subtle exists only in a secure context. That is https and it is
    * localhost, which covers the deployed site and the dev server both — but an
@@ -103,19 +121,26 @@ export async function fetchLetterBody(blob: string): Promise<string> {
   }
 
   if (typeof payload !== 'object' || payload === null) throw new Error(SHUT);
-  const { iv, ct } = payload as { iv?: unknown; ct?: unknown };
+  const { iv, ct, kdf } = payload as SealedFile;
   if (typeof iv !== 'string' || typeof ct !== 'string') throw new Error(SHUT);
+
+  let key: CryptoKey;
+  try {
+    if (isKdf(kdf)) {
+      /* Clasped. Without a word there is nothing to derive a key from, and
+       * nothing further to attempt. */
+      if (password === null || password.trim() === '') throw new Error(SHUT);
+      key = await deriveKey(password, kdf);
+    } else {
+      if (SITE_KEY === '') throw new Error(SHUT);
+      key = await importSiteKey(SITE_KEY);
+    }
+  } catch {
+    throw new Error(SHUT);
+  }
 
   let plaintext: string;
   try {
-    const material = await crypto.subtle.importKey(
-      'raw',
-      base64ToBytes(key),
-      { name: 'AES-GCM' },
-      false,
-      ['decrypt'],
-    );
-
     /*
      * The 16-byte authentication tag is the tail of `ct` rather than a separate
      * field — that is the layout WebCrypto expects, and it is what seal.mjs
@@ -123,13 +148,14 @@ export async function fetchLetterBody(blob: string): Promise<string> {
      */
     const opened = await crypto.subtle.decrypt(
       { name: 'AES-GCM', iv: base64ToBytes(iv) },
-      material,
+      key,
       base64ToBytes(ct),
     );
 
     plaintext = new TextDecoder().decode(opened);
   } catch {
-    /* Wrong key or a tampered blob. Both the same answer. */
+    /* A wrong password, a wrong site key, or a tampered blob. All the same
+     * answer, and that is the point — see the note above. */
     throw new Error(SHUT);
   }
 

@@ -150,24 +150,25 @@ export default function ReadingGlass({ visibleBySlot, bounds }: ReadingGlassProp
           {entry !== undefined && (
             <Envelope
               seed={entry.seed}
-              /*
-               * ALWAYS LIT, EVEN WHEN THE ENVELOPE ON THE WALL IS NOT.
-               *
-               * Sealed dims the paper because the envelope is sitting at the
-               * back of an unlit box, and during the seven-day window every
-               * Heart Letter is dimmed that way. Carrying that through the
-               * glass would mean the writing is hardest to read in precisely
-               * the week she most needs to read it and decide what to save for
-               * Tuesday.
-               *
-               * A lens gathers light. That is what it is for, and it is why you
-               * reach for one in a dim room. So the glass shows the paper lit,
-               * and leaves saying whether the letter will open to the wall,
-               * which says it by where the envelope is standing.
-               */
-              sealed={false}
               upright
-              line={entry.heart === true ? entry.label : undefined}
+              /*
+               * WHATEVER IS WRITTEN ON IT — not Heart Letters only.
+               *
+               * This used to read `entry.heart === true ? entry.label : …`,
+               * which was the last place in the project still suppressing a
+               * label to keep two dead categories indistinguishable. The wall
+               * itself stopped doing that; the glass was quietly disagreeing
+               * with the envelope it was magnifying.
+               */
+              line={entry.label}
+              /*
+               * AND THE HINT, which is the whole reason this object is named in
+               * BRIEF §8.1 as well as §10.1: "no new device, no second glass,
+               * just the existing lens brought over a different envelope." She
+               * does not need the password to read what the clasp wants.
+               */
+              clasped={entry.protected === true}
+              hint={entry.hint}
             />
           )}
         </span>
