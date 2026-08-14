@@ -1,0 +1,255 @@
+/*
+ * THE OBJECT IN HER HAND, out of its wrapping.
+ *
+ * Companion to HeldObject.tsx, and the opposite number of Letter.module.css:
+ * one is the last beat of opening a letter, this is the last beat of opening
+ * the other three. They share the stage's sizes and the stage's rule that
+ * nothing here may read as a dialog.
+ */
+
+.held {
+  position: absolute;
+  left: 50%;
+  /*
+   * SITTING IN THE LAMP, ABOVE THE BOX SHE TOOK IT FROM.
+   *
+   * The same place the letter's sheet occupies, for the same reason: the slot
+   * is at the bottom of the stage and everything she is holding is above it,
+   * which is what keeps "downward means put it back" true without anything
+   * having to say so.
+   */
+  bottom: calc(var(--env-w) * 0.42);
+  z-index: 2;
+
+  /* Centred with a margin, not a transform: Framer Motion owns `transform`. */
+  width: var(--held-w);
+  margin-left: calc(var(--held-w) / -2);
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+
+  /* No text selection, and no drag of the page underneath the object. */
+  touch-action: none;
+  cursor: grab;
+  user-select: none;
+}
+
+.held:active {
+  cursor: grabbing;
+}
+
+/*
+ * HOW BIG EACH ONE IS IN HER HAND.
+ *
+ * Set here rather than in LetterStage.module.css because these are proportions
+ * of the OBJECTS rather than of the stage — a cassette is a small thing and a
+ * bouquet is a large one, and the difference between them is worth as much as
+ * either measurement on its own. All three are given relative to --env-w, the
+ * stage's own idea of how big a held thing is, so they stay in step with the
+ * letter on every screen size without a media query anywhere.
+ */
+
+.tape {
+  --held-w: min(74vw, 300px);
+}
+
+.disc {
+  --held-w: min(62vw, 250px);
+}
+
+.bouquet {
+  --held-w: min(70vw, 280px);
+}
+
+/*
+ * The box the object is drawn into. Positioned, because everything MailObject
+ * draws lays itself out against its parent as a percentage — see the sizing
+ * contract at the top of MailObject.tsx.
+ */
+.object {
+  position: relative;
+  width: 100%;
+  container-type: size;
+}
+
+.tape .object {
+  /* 100mm by 64mm. A compact cassette, at the size a compact cassette is. */
+  aspect-ratio: 1.56;
+}
+
+.disc .object {
+  aspect-ratio: 1;
+}
+
+.bouquet .object {
+  aspect-ratio: 0.82;
+}
+
+/* ---------------------------------------------------------------------
+ * THE BUNCH, WITH THE PAPER GONE.
+ *
+ * The identical flowers in the identical arrangement — same seeded call, so
+ * this is what was inside the wrapping rather than a second bouquet that
+ * resembles it. What changes is that the stems now run all the way down to
+ * where her hand is, because there is no longer anything covering them.
+ *
+ * The rules below duplicate the bloom and sprig geometry in
+ * MailObject.module.css, and that duplication is deliberate and bounded: the
+ * SHAPES come from one seeded source and cannot drift, but a wrapped bunch and
+ * an unwrapped one are laid out in different boxes — one has its lower half
+ * behind paper and the other does not. Sharing the layout would have meant a
+ * single rule with an "is it wrapped" condition threaded through it, which is
+ * two states in one place rather than one state in each.
+ * ------------------------------------------------------------------- */
+
+/*
+ * Inset from the sides, so the widest heads land inside the object's box rather
+ * than out over the wall. On the wall the same bunch is a few pixels across and
+ * a head straying past its cone is invisible; in her hand it is a flower
+ * floating over a pigeonhole three boxes away.
+ */
+.bunch {
+  position: absolute;
+  inset: 0 10% auto 10%;
+  height: 72%;
+}
+
+.bloom {
+  position: absolute;
+  aspect-ratio: 1;
+
+  background-color: var(--bloom);
+  border-radius: 54% 46% 58% 42% / 48% 56% 44% 52%;
+  transform: translateX(-50%) rotate(var(--bloom-angle));
+
+  /*
+   * A head is DOMED, not a disc, and at hand size that has to be visible or the
+   * bunch reads as coloured circles on sticks. Three layers do it, all flat
+   * colour (BRIEF §4 rules out gradients): the lamp on the near side, the far
+   * side pooling dark, and a thin darker rim all the way round where the petals
+   * turn away from the eye.
+   */
+  box-shadow:
+    inset 2px 2px 0 rgba(255, 224, 180, 0.22),
+    inset -3px -3px 4px rgba(8, 4, 1, 0.5),
+    inset 0 0 0 1px rgba(8, 4, 1, 0.28),
+    -1px -1px 3px rgba(8, 4, 1, 0.45);
+}
+
+.bloomOpen {
+  border-radius: 42% 58% 46% 54% / 52% 44% 56% 48%;
+  transform: translateX(-50%) rotate(var(--bloom-angle)) scaleY(0.82);
+}
+
+.bloomEye {
+  position: absolute;
+  inset: 34%;
+  background-color: color-mix(in srgb, var(--bloom) 52%, var(--ink-900));
+  border-radius: var(--radius-round);
+}
+
+/*
+ * Thin. At 2% of a hand-sized bunch these came out as two broad green blades
+ * standing over the flowers like reeds; foliage in a bouquet is a stem with
+ * leaves on it, and at this size the honest reading of it is a hairline.
+ */
+.sprig {
+  position: absolute;
+  width: 1%;
+  min-width: 1px;
+  background-color: var(--foliage);
+  border-radius: var(--radius-round);
+  transform-origin: bottom center;
+  transform: rotate(var(--sprig-angle));
+  box-shadow: -1px -1px 0 rgba(8, 4, 1, 0.35);
+}
+
+/*
+ * THE GATHERED STEMS.
+ *
+ * Only visible now the paper is off, and they are what makes this read as a
+ * bunch somebody is holding rather than as flowers floating in a dark room.
+ * They converge toward a point at the bottom — the fist — which is the same
+ * pinch the wrapping paper was tapered to, because it is the same hand.
+ */
+.stems {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  /*
+   * Narrow. The first version was 26% and read as a broad green wedge with
+   * flowers balanced on it — a funnel rather than a fistful of stalks. A
+   * gathered bunch is only as thick as a hand can close around, and most of
+   * what should be visible between the heads and the fist is dark.
+   */
+  width: 13%;
+  /* Up under the heads, which sit in the top two thirds. */
+  height: 58%;
+  margin-left: -6.5%;
+
+  background-color: var(--foliage-dark);
+  /* Gathered to a fist at the foot and splayed at the top. */
+  clip-path: polygon(2% 0%, 98% 0%, 68% 100%, 32% 100%);
+  box-shadow: inset -2px 0 4px rgba(8, 4, 1, 0.4);
+}
+
+/* ---------------------------------------------------------------------
+ * THE FLORIST'S CARD (BRIEF §5.2 — "no text or almost none").
+ *
+ * A small card among the stems, the way a real bunch arrives with one. It is
+ * rendered only when something is written on it: a card in every bouquet
+ * whether or not it says anything would be a caption slot waiting to be
+ * filled, and the brief is explicit that most bouquets carry nothing.
+ * ------------------------------------------------------------------- */
+
+.card {
+  position: relative;
+  z-index: 2;
+  /* Overlapping the stems, tucked in among them rather than hung below. */
+  margin-top: -14%;
+  width: 62%;
+  padding: var(--space-3) var(--space-4);
+
+  background-color: var(--letter-cream);
+  border-radius: var(--radius-sm);
+  /* Cards are cut, not torn: one straight-edged little rectangle of board. */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 155, 0.4),
+    inset 0 0 0 1px rgba(8, 4, 1, 0.12),
+    var(--shadow-raised);
+
+  /* Tucked in at a slight angle, because it was pushed between two stems. */
+  transform: rotate(-2.4deg);
+}
+
+.cardInk {
+  display: block;
+  font-family: var(--font-signature);
+  font-size: var(--text-base);
+  line-height: 1.35;
+  text-align: center;
+  text-wrap: balance;
+  color: var(--ink-800);
+}
+
+/* ---------------------------------------------------------------------
+ * SPOKEN, NOT SHOWN.
+ *
+ * Same treatment as the letter's page count: off the object, out of the
+ * picture, and read only by something that cannot see the object. Clipped
+ * rather than `display: none`, which would take it out of the accessibility
+ * tree along with the layout.
+ * ------------------------------------------------------------------- */
+
+.spoken {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: -1px;
+  padding: 0;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}

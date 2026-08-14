@@ -3,9 +3,11 @@ import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 
 import type { WallEntry } from '../data/types';
-import { useLetterBody } from '../data/useLetterBody';
+import { isObjectItem, itemTypeOf } from '../data/types';
+import { useSealed } from '../data/useSealed';
 import OpeningSequence from './OpeningSequence';
 import Letter from './Letter';
+import HeldObject from './HeldObject';
 import styles from './LetterStage.module.css';
 
 /**
@@ -84,6 +86,13 @@ import styles from './LetterStage.module.css';
  * because putting a letter down is not a performance either time.
  */
 
+/**
+ * The last phase used to be called 'reading', which was true while a letter was
+ * the only thing in these pigeonholes. BRIEF §5 puts a cassette and a bouquet in
+ * them too, and neither is read — so the phase is named for what is actually the
+ * case at that point, which is that what was inside is now in her hands. What
+ * happens next is decided by which of the four it is, and by nothing else.
+ */
 export type OpeningPhase =
   | 'presenting'
   | 'lift'
@@ -91,7 +100,7 @@ export type OpeningPhase =
   | 'thread'
   | 'flap'
   | 'draw'
-  | 'reading';
+  | 'inHand';
 
 /**
  * The ceremony, in order. Never skipped; only ever stepped through.
@@ -102,7 +111,7 @@ export type OpeningPhase =
  * straight past it (see `next` below), so there is one list rather than two and
  * no branch anywhere that could put the steps in a different order.
  */
-const PHASES: OpeningPhase[] = ['presenting', 'lift', 'clasp', 'thread', 'flap', 'draw', 'reading'];
+const PHASES: OpeningPhase[] = ['presenting', 'lift', 'clasp', 'thread', 'flap', 'draw', 'inHand'];
 
 interface LetterStageProps {
   entry: WallEntry;
@@ -151,17 +160,27 @@ export default function LetterStage({
 
   /*
    * A clasped envelope fetches nothing until she has typed something. Passing
-   * null here is the hook's "nothing selected" case — see useLetterBody.ts —
+   * null here is the hook's "nothing selected" case — see useSealed.ts —
    * so an unopened protected item does not touch the network at all, and the
    * blob it names is never even requested.
    */
-  const { body, status } = useLetterBody(clasped && password === null ? null : entry.blob, password);
+  /*
+   * `blob` is optional on a WallEntry now, because an in-transit docket has no
+   * sealed payload to name. Nothing can route a docket here — the wall only
+   * opens a slot in the Available state, and a docket is never in it — so a
+   * missing blob is not a case to handle so much as one to refuse to invent a
+   * fetch for. Null means "nothing to ask for", which is the hook's own idle.
+   */
+  const { payload, status } = useSealed(
+    clasped && password === null ? null : (entry.blob ?? null),
+    password,
+  );
 
   /*
    * WHERE THE STAGE OPENS.
    *
    *   first time            → 'presenting', and the whole ceremony follows
-   *   re-read, unprotected  → 'reading'. She owns it; see the note above.
+   *   re-read, unprotected  → 'inHand'. She owns it; see the note above.
    *   re-read, PROTECTED    → 'clasp'. She owns it, and she still has to give
    *                           it the word.
    *
@@ -174,7 +193,7 @@ export default function LetterStage({
    * the storage the brief forbids.
    */
   const [phase, setPhase] = useState<OpeningPhase>(
-    ceremony ? 'presenting' : clasped ? 'clasp' : 'reading',
+    ceremony ? 'presenting' : clasped ? 'clasp' : 'inHand',
   );
   const [leaving, setLeaving] = useState(false);
 
@@ -237,7 +256,7 @@ export default function LetterStage({
      * lift — the word was the only thing left between her and a letter she
      * already owns, so the page is what comes next.
      */
-    setPhase(ceremony ? 'thread' : 'reading');
+    setPhase(ceremony ? 'thread' : 'inHand');
   }, [phase, status, ceremony]);
 
   /*
@@ -249,7 +268,7 @@ export default function LetterStage({
    * never touches storage or the date she first opened it.
    */
   useEffect(() => {
-    if (phase === 'reading') onRead?.(entry.blob);
+    if (phase === 'inHand' && entry.blob !== undefined) onRead?.(entry.blob);
   }, [phase, onRead, entry.blob]);
 
   /*
@@ -289,7 +308,19 @@ export default function LetterStage({
    * component. Failure had to degrade to an envelope that stays shut, and the
    * way to guarantee that was to leave this line alone.
    */
-  const canDraw = status === 'ready' && body !== null;
+  const canDraw = status === 'ready' && payload !== null;
+
+  /*
+   * WHAT IS INSIDE — BRIEF §11 step 8, "what's inside decides what happens next".
+   *
+   * This is the only place in the project where that decision is taken, and it
+   * amounts to two lines: a letter unfolds into a page, and the other three come
+   * free of their wrapping as objects she is holding. Everything before this
+   * point is identical for all four — the same box, the same lift, the same
+   * clasp, the same untying, the same paper falling open.
+   */
+  const type = itemTypeOf(entry);
+  const held = isObjectItem(type);
 
   /*
    * Whether the box at the bottom of the stage is her pigeonhole or her
@@ -302,7 +333,7 @@ export default function LetterStage({
    * watch a box turn into a drawer, she looks up at the end and the drawer is
    * where the box was.
    */
-  const filed = phase === 'reading';
+  const filed = phase === 'inHand';
   const swap = { duration: prefersReduced ? 0 : 0.9, ease: [0.16, 1, 0.3, 1] as const };
 
   const stage = (
@@ -408,10 +439,22 @@ export default function LetterStage({
         would teleport home rather than being put away.
       */}
       <AnimatePresence>
-        {phase !== 'reading' ? (
+        {phase !== 'inHand' ? (
           <OpeningSequence
             key="envelope"
             entry={entry}
+            /*
+             * What is written on the object inside, once it has decrypted. It
+             * reaches the wrap so that a cassette's label is already written on
+             * by the time she draws it out — the tape does not acquire its
+             * handwriting in the half-second after it leaves the sleeve.
+             *
+             * Undefined until the payload arrives, and on a clasped item that
+             * means until she has given it the word. A label filling itself in
+             * while the clasp was still shut would be the contents leaking past
+             * the lock.
+             */
+            title={payload?.title}
             phase={phase}
             leaving={leaving}
             canDraw={canDraw}
@@ -435,7 +478,7 @@ export default function LetterStage({
              * wrong one are identical through this prop.
              *
              * It is emphatically NOT `status === 'error'`, which is the thing
-             * that must never leave this component. useLetterBody sets that,
+             * that must never leave this component. useSealed sets that,
              * and the note in it is clear that nothing may render it — see also
              * the effect above, which has no else branch for the same reason.
              *
@@ -449,11 +492,40 @@ export default function LetterStage({
             onPutBack={close}
             onGone={onClose}
           />
+        ) : held ? (
+          /*
+           * FLOWERS, A CASSETTE OR A DISC — out of its wrapping and in her hand.
+           *
+           * This is where the session that built the four item types stops, on
+           * purpose. BRIEF §5.3 sends a tape and a disc to a machine that lives
+           * in the room, and that machine is the next session's work; half of
+           * one would be worse than none, because an `<audio>` tag standing in
+           * until the brass cabinet arrives is exactly the "media player
+           * embedded in a page" that §5.3 and §9 both forbid — and the fastest
+           * way for a placeholder to become permanent is for it to work.
+           *
+           * So the seam is here, and it is a real one rather than a comment: the
+           * object is in her hand, fully drawn, with its handwritten label
+           * readable, and the only thing she can do with it is put it down. What
+           * the machine will add is one more thing she can do with it — carry it
+           * to the counter — and nothing about this component has to be undone
+           * for that to happen. See the note in HeldObject.tsx.
+           */
+          <HeldObject
+            key="object"
+            entry={entry}
+            payload={payload}
+            ceremony={ceremony}
+            leaving={leaving}
+            prefersReduced={prefersReduced}
+            onPutBack={close}
+            onGone={onClose}
+          />
         ) : (
           <Letter
             key="letter"
             entry={entry}
-            body={body ?? ''}
+            body={payload?.body ?? ''}
             ceremony={ceremony}
             leaving={leaving}
             prefersReduced={prefersReduced}

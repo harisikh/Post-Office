@@ -1,0 +1,201 @@
+/*
+ * A BOUQUET, A TAPE OR A DISC, FILED IN THE DRAWER.
+ *
+ * Companion to ArchivedItem.tsx. A letter never reaches this stylesheet — it is
+ * handed straight to ArchivedEnvelope, untouched — so everything here concerns
+ * the three kinds of mail that are objects.
+ *
+ * They lie FLAT, in a tray, which is how filed post sits. That is not a fourth
+ * shape for any of them: a cassette lies flat in a pigeonhole too, a sleeve and
+ * a bouquet stand upright in their boxes and lie down here for the same reason
+ * a letter does. What the furniture holds them by changes; the objects do not.
+ */
+
+.filed {
+  position: relative;
+  display: block;
+  width: 100%;
+
+  /*
+   * A SIZE CONTAINER, so the postmark below has something local to measure
+   * itself against.
+   *
+   * Without it, `cqw` on the mark walked up the tree, found no container
+   * ancestor at all, and fell back to the VIEWPORT — which put a datestamp
+   * nearly as wide as the phone across the drawer, over the top of every item
+   * in it. `inline-size` rather than `size`, because this element's height
+   * comes from its contents and full size containment would flatten it to
+   * nothing (which is the neighbouring bug, in `.object` below).
+   */
+  container-type: inline-size;
+
+  /* Picked up. Handed down from ArchiveDrawer.module.css as a custom property
+   * rather than as a rule reaching across module boundaries — see the note
+   * there on why a selector from that file could not match this class. */
+  transform: translateY(var(--arc-lift, 0));
+  transition: transform var(--dur-quick) var(--ease-paper);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .filed {
+    transition-duration: 0s;
+  }
+}
+
+/*
+ * The box the object is drawn into.
+ *
+ * Positioned and sized, because everything MailObject draws lays itself out
+ * against its parent as a percentage of it — that is the whole sizing contract,
+ * and it is what lets the identical component be correct in a 47px pigeonhole,
+ * under a magnifier, in her hand, and here.
+ */
+.object {
+  /*
+   * `display: block` is load-bearing, not tidiness. This is a <span>, and an
+   * inline box ignores `width` and `height` outright — the tile came out 0 by 0
+   * and the drawer showed a label with nothing above it. Everything MailObject
+   * draws is positioned against this box, so a box of no size draws nothing at
+   * all, silently, with no error anywhere.
+   *
+   * MailObject's own root does not need it because `position: absolute`
+   * blockifies an element on its own. This one is `relative`, which does not.
+   */
+  display: block;
+  position: relative;
+  width: 100%;
+  container-type: size;
+}
+
+/*
+ * Each one keeps its own proportion. A cassette filed next to a disc has to
+ * still be plainly a smaller, wider thing than the disc is — the drawer is the
+ * one place all four kinds are seen side by side, so it is the one place where
+ * getting a proportion wrong would be immediately visible.
+ */
+.tape .object {
+  aspect-ratio: 1.4;
+}
+
+.disc .object {
+  aspect-ratio: 1.05;
+}
+
+.bouquet .object {
+  aspect-ratio: 1.15;
+}
+
+/*
+ * WEAR — the only thing the drawer adds that the object does not already carry.
+ *
+ * BRIEF §13 asks for "slightly worn paper", and worn is a lighting change
+ * rather than a colour change: a thing handled and put away has had the lamp on
+ * it a hundred times and holds a little less of it back. A flat wash of the
+ * room's own darkness, at very low alpha, over everything at once.
+ *
+ * Not a filter. `filter: sepia()` or a saturation drop would be the obvious
+ * version and would also be the one that costs a paint of every object in the
+ * drawer on every frame of the drawer opening, on a phone, which is exactly the
+ * budget ArchiveDrawer.module.css is protecting when it reveals the tray with a
+ * clip instead of a resize.
+ */
+.wear {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  background-color: rgba(21, 12, 5, 0.16);
+}
+
+/* ---------------------------------------------------------------------
+ * THE POSTMARK.
+ *
+ * Deliberately parallel to — not shared with — the one in
+ * ArchivedEnvelope.module.css. The argument is in ArchivedItem.tsx: that one is
+ * sized off an envelope's width in the drawer, and none of these three objects
+ * is that width. It is also, as it happens, true to the thing being drawn: a
+ * cancellation is struck by hand on whatever is under it, and two of them are
+ * never identical.
+ *
+ * Struck top-left, where a stamp goes and therefore where the canceller lands,
+ * and over whatever is beneath it — paper, plastic or flowers.
+ * ------------------------------------------------------------------- */
+
+.postmark {
+  position: absolute;
+  top: -4%;
+  left: 2%;
+  z-index: 6;
+
+  width: 40%;
+  aspect-ratio: 1;
+
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+
+  /* Struck a few degrees off, and never quite squarely. */
+  transform: rotate(-13deg);
+
+  /*
+   * Sized in container query units off THIS object's own box, which is what
+   * lets one rule be right for a cassette, a disc and a bouquet without any of
+   * the three passing a measurement in. Everything inside the mark is then in
+   * `em` against it, so the date stays in proportion at any width the drawer
+   * happens to be laid out at.
+   */
+  font-size: 15cqw;
+
+  color: var(--ink-700);
+  font-family: var(--font-plate);
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+
+  /*
+   * Faded, as BRIEF §13 asks. A cancellation is struck with a rubber die and
+   * an ink pad that is always half dry, so it is never solid — and this one has
+   * been in a drawer since.
+   */
+  opacity: 0.5;
+  pointer-events: none;
+}
+
+/*
+ * The ring, with one side missing. A canceller is inked unevenly and lifts off
+ * the paper before it has printed all the way round; an unbroken circle reads
+ * as a drawn circle.
+ */
+.postmarkRing {
+  position: absolute;
+  inset: 0;
+  border: 1.5px solid currentColor;
+  border-right-color: transparent;
+  border-radius: var(--radius-round);
+  transform: rotate(-24deg);
+}
+
+/*
+ * The date, in the arrangement a real datestamp uses: the month on top, the day
+ * large in the middle, the year below.
+ *
+ * The DOM order is day, month, year because that is the order a screen reader
+ * would want; `order` puts the month first visually. The mark is aria-hidden in
+ * any case — the drawer says the date properly, in a sentence, on the button.
+ */
+.postmarkMonth {
+  font-size: 0.5em;
+  letter-spacing: 0.06em;
+}
+
+.postmarkDay {
+  font-size: 0.95em;
+  font-weight: var(--weight-bold);
+  order: 2;
+}
+
+.postmarkYear {
+  font-size: 0.44em;
+  letter-spacing: 0.04em;
+  order: 3;
+}

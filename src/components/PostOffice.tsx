@@ -116,7 +116,13 @@ export default function PostOffice() {
     const map = new Map<number, WallEntry>();
     if (entries === null) return map;
     for (const entry of entries) {
-      if (!openedBlobs.has(entry.blob)) map.set(entry.slot, entry);
+      /*
+       * An in-transit docket has no blob — there is no sealed payload for it to
+       * name — so it can never be in her opened history and is always still on
+       * the wall. That is exactly what the glass should find under it, and it
+       * falls out of the check rather than needing a clause of its own.
+       */
+      if (entry.blob === undefined || !openedBlobs.has(entry.blob)) map.set(entry.slot, entry);
     }
     return map;
   }, [entries, openedBlobs]);

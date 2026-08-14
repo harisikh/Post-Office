@@ -29,10 +29,12 @@ Press `Ctrl+C` in the terminal to stop the server.
 ## The other commands
 
 ```sh
-npm run publish   # encrypts the mail and rebuilds what the site reads
-npm run build     # type-checks, then bundles the site into dist/
-npm run preview   # serves the built dist/ folder, to check it before deploying
-npm run lint      # checks the code for mistakes
+npm run publish       # encrypts the mail and rebuilds what the site reads
+npm run preflight     # proves every item still opens, before you ship it
+npm run placeholders  # writes the three fake assets into content/assets/
+npm run build         # type-checks, then bundles the site into dist/
+npm run preview       # serves the built dist/ folder, to check before deploying
+npm run lint          # checks the code for mistakes
 ```
 
 `npm run publish` is the one to remember. Run it after adding or editing a
@@ -157,6 +159,16 @@ version of you doing this again in six weeks having forgotten all of it.
    `envelope`, `paper`, `handwriting`, `pages`, and `label` if the envelope
    has a line written on it. Add `"category": "heart"` for a Heart Letter.
    **Leave out `blob` and `seed`** — the seal script fills those in.
+
+   For anything that is not a letter, add `"itemType"` — one of `bouquet`,
+   `tape` or `disc`. Absent means `letter`, which is why none of the existing
+   entries has one. Two extra rules, both enforced by the scripts:
+
+   - a `tape` or a `disc` needs a **`title`**: what is written on its label by
+     hand. It is the only writing on the object, so it is required.
+   - a `bouquet`, `tape` or `disc` has no `pages`. Its body file is optional,
+     and for a bouquet a one-line body becomes the florist's card among the
+     stems.
 3. **If you want a password on it**, add three more fields — all three, or
    none of them; the scripts refuse anything in between:
 
@@ -193,6 +205,110 @@ version of you doing this again in six weeks having forgotten all of it.
    minute or two means it's live; reload the site to see it. Red means it
    didn't deploy — read the failed step's log, most often `verify:dist`
    telling you exactly what it refused to ship.
+
+### Turning an in-transit card into a real item
+
+Twelve pigeonholes hold a postal docket saying something is on its way, and
+nothing else (BRIEF §7). Each one is a promise, and the whole point is that it
+gets kept — so converting one is deliberately the smallest edit in the project.
+
+The entry looks like this, and by design it cannot say anything more:
+
+```json
+{ "itemType": "in-transit", "slot": 64 }
+```
+
+To keep the promise, **replace it in place**. Change `itemType` to what it
+turned out to be, add the id and the rest of the fields as in step 2 above,
+write the body into `content/letters/`, and run `npm run publish`. The seal
+script mints the blob, keeps the seed the card already had, and the pigeonhole
+she has walked past for four months quietly has something in it.
+
+Nothing else in the manifest moves. The promise is kept in the same slot it was
+made in — which is what she will notice, if she notices anything.
+
+Every run of `npm run seal` prints how many dockets are left. That is not
+decoration either.
+
+### Attaching a photo, a voice note or a video
+
+Drop the file into `content/assets/` and name it in the entry:
+
+```json
+"assets": [
+  { "kind": "audio", "file": "march-voice-note.m4a" }
+]
+```
+
+`kind` is `audio`, `video` or `image`. The file is read at seal time, checked
+against a size ceiling, and base64'd **inside** the encrypted payload — nothing
+is ever served from a path, because an image at a guessable URL is an unlocked
+letter (BRIEF §9). There is no hosted-URL option and there is not going to be
+one.
+
+**The ceilings, and what to do when you hit one.** These are about memory
+rather than disk: her phone holds the padded plaintext, then the JSON, then the
+base64 inside it, then the decoded bytes, then the Blob. Over the ceiling the
+build fails and prints the command below.
+
+| kind | ceiling | what it is |
+|---|---|---|
+| audio | 5MB | about 7 minutes of AAC at 96kbps |
+| video | 15MB | 60–90 seconds at a sensible phone bitrate |
+| image | 3MB | a full-resolution photograph, generously |
+
+```sh
+# audio → AAC in an .m4a, mono, 96kbps
+ffmpeg -i IN -c:a aac -b:a 96k -ac 1 OUT.m4a
+
+# video → H.264 + AAC in an .mp4, scaled to 720 on the long edge
+ffmpeg -i IN -vf "scale=-2:720" -c:v libx264 -profile:v high -crf 26 \
+  -c:a aac -b:a 96k -movflags +faststart OUT.mp4
+
+# image → JPEG, 1600px wide
+ffmpeg -i IN -vf "scale=1600:-2" -q:v 4 OUT.jpg
+```
+
+If a video is still over 15MB after that, raise `-crf` (26 → 30 is a good next
+try; higher is smaller and softer) or drop `scale=-2:720` to `scale=-2:540`
+before you consider cutting it shorter.
+
+**Formats.** Safari on an iPhone is the only browser that matters, and it fails
+*silently* — an unsupported file does not error, it simply never plays, which
+on a site with no error text anywhere is indistinguishable from a tape that
+won't open. So `seal.mjs` refuses anything off this list by name:
+
+- **audio** — `.m4a` (use this), `.mp3`, `.aac`, `.wav`
+- **video** — `.mp4` (use this), `.m4v`, `.mov`
+- **image** — `.jpg` (photos), `.png` (line art), `.webp`, `.gif`
+
+Refused on purpose: `.ogg`/`.opus` (never worked on iOS), `.webm`
+(unreliable), `.avi`/`.mkv` (not opened at all), `.flac` (lossless — blows the
+audio ceiling in half a minute), `.heic` (Safari only).
+
+### Placeholders, and finding them again later
+
+`npm run placeholders` writes three obviously-fake files into
+`content/assets/` — a two-beep `.m4a`, a two-second test-card `.mp4`, and a
+checkerboard `.png`. They are real AAC, real H.264 and a real PNG, made with
+tools macOS already has (`afconvert` and Swift/AVFoundation), so they exercise
+the pipeline exactly as a real file would. No ffmpeg needed for these.
+
+Mark each one in the manifest:
+
+```json
+"assets": [
+  { "kind": "video", "file": "placeholder-disc.mp4", "placeholder": true }
+]
+```
+
+**To swap in the real thing:** put the real file in `content/assets/`, point
+`file` at it, delete the `"placeholder": true`, and run `npm run publish`.
+
+You will not have to remember which ones are still fake. `npm run seal` ends
+every run by listing them by slot number, and `npm run preflight` warns about
+the count — the same way the in-transit dockets are counted out loud, and for
+the same reason (BRIEF §2).
 
 ### Where the password list lives, and what happens if you lose it
 

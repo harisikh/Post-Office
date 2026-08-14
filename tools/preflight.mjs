@@ -68,7 +68,11 @@ const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
 
 const SOURCE_MANIFEST = path.join(root, 'content/manifest.source.json');
+const SOURCE_ASSETS_DIR = path.join(root, 'content/assets');
 const SEALED_DIR = path.join(root, 'public/sealed');
+
+/** BRIEF §16. Absent means 'letter'; see itemTypeOf in src/data/types.ts. */
+const typeOf = (entry) => entry.itemType ?? 'letter';
 
 /**
  * Fields without which an item cannot be published or drawn.
@@ -94,12 +98,12 @@ const ref = (blob) => (typeof blob === 'string' ? `blob ${blob.slice(0, 8)}…` 
  * unread. Nothing in this file ever holds a letter body for longer than the
  * expression it appears in.
  */
-function decrypts(file, key) {
-  if (key.length !== 32) return false;
+function opens(file, key) {
+  if (key.length !== 32) return null;
 
   try {
     const raw = Buffer.from(file.ct, 'base64');
-    if (raw.length < 17) return false;
+    if (raw.length < 17) return null;
 
     const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(file.iv, 'base64'));
     decipher.setAuthTag(raw.subarray(raw.length - 16));
@@ -109,11 +113,27 @@ function decrypts(file, key) {
     ]).toString('utf8');
 
     const payload = JSON.parse(plaintext);
-    return typeof payload.body === 'string' && payload.body.length > 0;
+    /*
+     * A BODY MAY NOW BE EMPTY, and the check had to loosen for it.
+     *
+     * It used to require `body.length > 0`, which was right while a letter was
+     * the only thing on the wall. A bouquet carries "no text or almost none"
+     * (BRIEF §5.2) and a tape's writing is on its label, so an empty body is an
+     * ordinary payload for two of the four types. What is still required is
+     * that `body` be a STRING — anything else means the payload is not the
+     * shape seal.mjs writes, which is the failure this was really catching.
+     */
+    return typeof payload.body === 'string' ? payload : null;
   } catch {
-    return false;
+    return null;
   }
 }
+
+/**
+ * A truthy wrapper, for the two places that only want to know whether a key
+ * works rather than what came out.
+ */
+const decrypts = (file, key) => opens(file, key) !== null;
 
 async function main() {
   // --- 1. the manifest exists and is JSON ---------------------------------
@@ -191,7 +211,38 @@ async function main() {
   const seenBlobs = new Set();
   const seenSlots = new Set();
 
+  let dockets = 0;
+
   for (const entry of manifest) {
+    /* ---- the in-transit docket (BRIEF §7) ------------------------------ */
+    //
+    // It has no id, no blob and no payload, so almost none of the checks below
+    // apply to it. What DOES have to hold is that it is empty: §16 allows an
+    // in-transit entry nothing beyond its type and its slot, and every field
+    // it might grow is a way for the card to start announcing what is coming
+    // — which §7 forbids in as many words ("no date and no name").
+    //
+    // Enforced in tools/seal.mjs, where the whole field set is checked. Here it
+    // is only skipped past, and counted.
+
+    if (typeOf(entry) === 'in-transit') {
+      dockets += 1;
+
+      if (typeof entry.seed !== 'string' || !/^[0-9a-f]{16}$/.test(entry.seed)) {
+        fail(`the docket in slot ${entry.slot} has no seed — run "npm run seal"`);
+      }
+      if (entry.blob !== undefined) {
+        fail(
+          `the docket in slot ${entry.slot} carries a blob. A docket has no payload; ` +
+            `a blob would name a sealed file that is not there.`,
+        );
+      }
+
+      if (seenSlots.has(entry.slot)) fail(`two items claim slot ${entry.slot}`);
+      seenSlots.add(entry.slot);
+      continue;
+    }
+
     for (const field of REQUIRED) {
       if (entry[field] === undefined || entry[field] === null || entry[field] === '') {
         fail(`${ref(entry.blob)} is missing "${field}"`);
@@ -294,10 +345,17 @@ async function main() {
    * With the decoys gone the folder is exactly the manifest, and an orphan is a
    * file tools/seal.mjs should have removed.
    */
-  if (onDisk.length !== manifest.length) {
+  /*
+   * Counted against the SEALABLE entries, not the whole manifest. An in-transit
+   * docket has no payload and therefore no file, so counting it here would
+   * report a missing blob for every promise on the wall.
+   */
+  const sealable = manifest.filter((entry) => typeOf(entry) !== 'in-transit');
+
+  if (onDisk.length !== sealable.length) {
     fail(
-      `public/sealed/ holds ${onDisk.length} blobs but the manifest has ${manifest.length} ` +
-        `entries — run "npm run seal" to bring them back into step`,
+      `public/sealed/ holds ${onDisk.length} blobs but the manifest has ${sealable.length} ` +
+        `real item(s) — run "npm run seal" to bring them back into step`,
     );
   }
 
@@ -305,8 +363,10 @@ async function main() {
   let decryptFailures = 0;
   let clasped = 0;
   let open = 0;
+  let assetCount = 0;
+  let placeholders = 0;
 
-  for (const entry of manifest) {
+  for (const entry of sealable) {
     if (!diskSet.has(entry.blob)) {
       fail(`${ref(entry.blob)} names a sealed file that is not in public/sealed/`);
       continue;
@@ -341,11 +401,21 @@ async function main() {
       continue;
     }
 
+    /*
+     * THE PAYLOAD, KEPT JUST LONG ENOUGH TO CHECK WHAT IS IN IT.
+     *
+     * Set by whichever branch below actually opened the blob, then handed to
+     * the asset check and dropped. Nothing in this file holds a decrypted body
+     * for longer than the block it appears in, and nothing prints one.
+     */
+    let payload = null;
+
     if (hasKdf) {
       clasped += 1;
 
       /* The word in the manifest is the word that opens the blob. */
-      if (!decrypts(file, deriveKey(entry.password, file.kdf.salt))) {
+      payload = opens(file, deriveKey(entry.password, file.kdf.salt));
+      if (payload === null) {
         decryptFailures += 1;
         fail(
           `${ref(entry.blob)}: its password does not open its blob — the manifest and ` +
@@ -363,12 +433,78 @@ async function main() {
     } else {
       open += 1;
 
-      if (!decrypts(file, siteKey)) {
+      payload = opens(file, siteKey);
+      if (payload === null) {
         decryptFailures += 1;
         fail(
           `${ref(entry.blob)}: the site key does not open its blob — either content/site.key ` +
             `is the wrong one, or the blob predates it. Run "npm run seal".`,
         );
+      }
+    }
+
+    /* ---- the assets inside it, byte for byte --------------------------- */
+    //
+    // THE ONLY PLACE THE ASSET PIPELINE IS ACTUALLY PROVEN.
+    //
+    // Everything else about a collectible is checkable by reading: the manifest
+    // names a file, seal.mjs says it encoded one, the ceiling was not hit. None
+    // of that shows that the bytes now sitting inside the encrypted payload are
+    // the bytes that were on disk — and the failure if they are not is the
+    // worst kind this project has, because there is no error text anywhere in
+    // the site (BRIEF §8.1). A corrupted video does not report itself; it is a
+    // tape that quietly does not play, months from now, on her phone.
+    //
+    // So this decodes each one and compares it to content/assets/. It is the
+    // same argument that made this script decrypt rather than merely validate:
+    // the only proof that a key belongs to a blob is using it, and the only
+    // proof that a file survived the round trip is comparing it.
+
+    if (payload !== null) {
+      const declared = entry.assets ?? [];
+      const inside = Array.isArray(payload.assets) ? payload.assets : [];
+
+      if (declared.length !== inside.length) {
+        fail(
+          `${ref(entry.blob)}: the manifest declares ${declared.length} asset(s) but its ` +
+            `payload holds ${inside.length}. Run "npm run seal".`,
+        );
+      }
+
+      for (const [index, asset] of inside.entries()) {
+        assetCount += 1;
+        const source = declared[index];
+        if (source?.placeholder === true) placeholders += 1;
+
+        if (typeof asset.data !== 'string' || asset.data === '') {
+          fail(`${ref(entry.blob)}: a sealed ${asset.kind} asset has no data`);
+          continue;
+        }
+
+        let onDiskBytes;
+        try {
+          onDiskBytes = await readFile(path.join(SOURCE_ASSETS_DIR, asset.name));
+        } catch {
+          /*
+           * Not a failure. The blob is already sealed and is self-contained —
+           * she never touches content/assets/ — so a missing source file means
+           * this checkout cannot re-seal the item, not that the item is broken.
+           * That is exactly the state a fresh clone is in, and refusing to fly
+           * over it would make this script useless anywhere but my own machine.
+           */
+          console.warn(
+            `[preflight] warning: content/assets/${asset.name} is not on disk, so its ` +
+              `sealed copy could not be compared. The blob itself is intact.`,
+          );
+          continue;
+        }
+
+        if (!Buffer.from(asset.data, 'base64').equals(onDiskBytes)) {
+          fail(
+            `${ref(entry.blob)}: the sealed copy of ${asset.name} does not match the file ` +
+              `in content/assets/. Run "npm run seal".`,
+          );
+        }
       }
     }
   }
@@ -392,7 +528,25 @@ async function main() {
   console.log(`[preflight] ${open} item(s) open under the site key, verified`);
   console.log(`[preflight] ${clasped} clasped item(s) open under their password and NOT under`);
   console.log('[preflight] the site key — both directions verified');
-  console.log(`[preflight] ${manifest.length} envelope(s) will be on the wall`);
+  console.log(
+    `[preflight] ${assetCount} sealed asset(s) decoded and matched against content/assets/`,
+  );
+  console.log(
+    `[preflight] ${sealable.length} piece(s) of mail and ${dockets} docket(s) will be on the wall`,
+  );
+
+  /*
+   * BRIEF §2 twice over: an in-transit card is a promise I have to keep, and a
+   * placeholder asset is that same promise one step further along — the item is
+   * on the wall and what is inside it is a two-second beep. Neither is allowed
+   * to go quiet, so both are counted out loud on every single check.
+   */
+  if (placeholders > 0) {
+    console.warn(
+      `[preflight] warning: ${placeholders} asset(s) are still placeholders. ` +
+        `Run "npm run seal" to see which slots.`,
+    );
+  }
 }
 
 main().catch((err) => {

@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 import type { WallEntry } from '../data/types';
 import { bySlot, deriveSlotState } from '../data/slotState';
@@ -21,12 +21,39 @@ import styles from './ShelfWall.module.css';
  * its box like any other and only stops at the clasp — where the wrong word
  * gets the same silence, in her hand rather than on the wall. See
  * OpeningSequence.tsx.
+ *
+ * ---------------------------------------------------------------------------
+ * AND THEN IT CAME BACK, FOR THE ONE THING THAT GENUINELY CANNOT OPEN.
+ *
+ * BRIEF §7's in-transit docket is a promise, not a piece of mail: there is
+ * nothing sealed behind it and nothing a password would help with. So it is the
+ * one object on this wall that answers a tap by not moving.
+ *
+ * It answers WORDLESSLY, and that is the whole design. She is going to tap
+ * these — repeatedly, on purpose, over months — because §2 makes them the one
+ * honest reason to come back and check. That tap is her checking, not a mistake
+ * to be corrected, so what it gets is the same physical refusal a wrong
+ * password gets at the clasp: the card catches, does not come, and settles. No
+ * toast, no "not yet", no counter. A sentence explaining itself would turn
+ * every future visit into a conversation with an error message.
  */
 
-/** BRIEF §9: roughly 120 pigeonholes. Slots are numbered 1–120. */
+/** BRIEF §10: roughly 120 pigeonholes. Slots are numbered 1–120. */
 const SLOT_COUNT = 120;
 
 const SLOTS = Array.from({ length: SLOT_COUNT }, (_, index) => index + 1);
+
+/**
+ * How long the docket's jolt runs for, in milliseconds.
+ *
+ * It matches --dur-slow in tokens.css, which is what the keyframes in
+ * MailObject.module.css are timed to. Held as a number here because this side
+ * only needs to know when to stop CLAIMING the card is refusing — if the two
+ * ever drift, the visible cost is a class that outlives its animation by a few
+ * milliseconds and nothing at all happens on screen. Worth a duplicated
+ * constant rather than a layout read on every tap.
+ */
+const REFUSAL_MS = 640;
 
 interface ShelfWallProps {
   /** Every published item, or null while wall.json is still in flight. */
@@ -58,6 +85,18 @@ export default function ShelfWall({ entries, openedBlobs, onOpenLetter }: ShelfW
   const [selected, setSelected] = useState<number | null>(null);
 
   /*
+   * Which docket is currently jolting, if any. One slot at a time: she has one
+   * finger on the glass, and two cards refusing at once would be two answers to
+   * one question.
+   */
+  const [refusing, setRefusing] = useState<number | null>(null);
+  const refusalTimer = useRef<number | undefined>(undefined);
+
+  /* A tap that lands while the room is unmounting must not set state into a
+   * component that has gone. */
+  useEffect(() => () => window.clearTimeout(refusalTimer.current), []);
+
+  /*
    * There is deliberately no loading spinner and no error message. If
    * wall.json is slow or missing, she sees a wall of empty pigeonholes —
    * which is a perfectly ordinary thing for this wall to be, and does not
@@ -76,19 +115,39 @@ export default function ShelfWall({ entries, openedBlobs, onOpenLetter }: ShelfW
       setSelected((current) => (current === slot ? null : slot));
 
       /*
-       * Every envelope on the wall comes out when she taps it, clasped or not.
-       * A protected one goes to its clasp a moment later — in her hand, at the
-       * stage, not here. BRIEF §10 counts it as Available and §11 puts the
-       * clasp at step 4 of the opening, after the envelope has been removed.
+       * Every piece of real mail on the wall comes out when she taps it,
+       * clasped or not, whatever kind it is. A protected one goes to its clasp
+       * a moment later — in her hand, at the stage, not here. BRIEF §10 counts
+       * it as Available and §11 puts the clasp at step 4 of the opening, after
+       * the mail has been removed.
        */
       if (state === 'ready') {
         const entry = slotEntries.get(slot);
         if (entry !== undefined) onOpenLetter(entry);
+        return;
       }
 
       /*
-       * A Read pigeonhole does nothing at all. It is bare — the letter is in
-       * the drawer — and a bare box that answered a tap would be a box with
+       * A DOCKET CATCHES AND DOES NOT COME.
+       *
+       * Restarted rather than ignored if she taps again mid-jolt. A card that
+       * refused to acknowledge the second tap would be a card that had stopped
+       * responding, which is the one reading this must never have — she is
+       * allowed to keep asking, and the answer is allowed to keep being the
+       * same. Clearing the class for a frame first is what makes the animation
+       * actually replay; re-setting the same value would not re-trigger it.
+       */
+      if (state === 'in-transit') {
+        window.clearTimeout(refusalTimer.current);
+        setRefusing(null);
+        window.requestAnimationFrame(() => setRefusing(slot));
+        refusalTimer.current = window.setTimeout(() => setRefusing(null), REFUSAL_MS);
+        return;
+      }
+
+      /*
+       * A Read pigeonhole does nothing at all. It is bare — the mail is in the
+       * drawer — and a bare box that answered a tap would be a box with
        * something invisible in it.
        */
     },
@@ -114,9 +173,16 @@ export default function ShelfWall({ entries, openedBlobs, onOpenLetter }: ShelfW
                     entry={entry}
                     state={deriveSlotState({
                       entry,
-                      isRead: entry !== undefined && openedBlobs.has(entry.blob),
+                      /*
+                       * `blob` is optional now, because an in-transit docket
+                       * has no sealed payload to name. A missing one simply
+                       * cannot be in her opened history, which is the correct
+                       * answer rather than a special case.
+                       */
+                      isRead: entry?.blob !== undefined && openedBlobs.has(entry.blob),
                     })}
                     selected={selected === slot}
+                    refusing={refusing === slot}
                     onSelect={handleSelect}
                   />
                 );

@@ -3,7 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 
 import type { WallEntry } from '../data/types';
-import Envelope from './Envelope';
+import MailObject from './MailObject';
 import styles from './ReadingGlass.module.css';
 
 /**
@@ -148,28 +148,32 @@ export default function ReadingGlass({ visibleBySlot, bounds }: ReadingGlassProp
         */}
         <span className={styles.field}>
           {entry !== undefined && (
-            <Envelope
-              seed={entry.seed}
-              upright
-              /*
-               * WHATEVER IS WRITTEN ON IT — not Heart Letters only.
-               *
-               * This used to read `entry.heart === true ? entry.label : …`,
-               * which was the last place in the project still suppressing a
-               * label to keep two dead categories indistinguishable. The wall
-               * itself stopped doing that; the glass was quietly disagreeing
-               * with the envelope it was magnifying.
-               */
-              line={entry.label}
-              /*
-               * AND THE HINT, which is the whole reason this object is named in
-               * BRIEF §8.1 as well as §10.1: "no new device, no second glass,
-               * just the existing lens brought over a different envelope." She
-               * does not need the password to read what the clasp wants.
-               */
-              clasped={entry.protected === true}
-              hint={entry.hint}
-            />
+            /*
+             * WHATEVER IS IN THAT PIGEONHOLE — which is no longer always an
+             * envelope.
+             *
+             * This used to render `<Envelope>` directly with the line, the
+             * clasp and the hint passed in by hand. It renders MailObject now,
+             * for the reason set out at the top of that file: the wall, the
+             * hand, the drawer and this lens all draw mail, and four places
+             * choosing between four kinds is four chances to disagree. The lens
+             * magnifies; it does not get an opinion about what it is looking at.
+             *
+             * Nothing about what it SHOWS has changed for a letter. The line
+             * and the hint still arrive on the envelope, in ink, at true scale
+             * — which is BRIEF §8.1 and §10.1 agreeing that she should be able
+             * to read what a clasp wants without holding the password, using
+             * "no new device, no second glass, just the existing lens brought
+             * over a different envelope."
+             *
+             * `detail` is on because at roughly three times wall size this is
+             * the first place the writing on a cassette label becomes legible,
+             * and a label with nothing written on it under a magnifier would
+             * read as a tape nobody had bothered to label. `upright` stands a
+             * filed envelope up and is inert for everything else — see the note
+             * on the prop.
+             */
+            <MailObject entry={entry} upright detail />
           )}
         </span>
 

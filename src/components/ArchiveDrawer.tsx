@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { motion, useReducedMotion } from 'framer-motion';
 
-import type { WallEntry } from '../data/types';
+import type { ItemType, WallEntry } from '../data/types';
+import { itemTypeOf } from '../data/types';
 import type { OpenedRecord } from '../data/savedState';
-import ArchivedEnvelope from './ArchivedEnvelope';
+import ArchivedItem from './ArchivedItem';
 import ArchiveSlip from './ArchiveSlip';
 import styles from './ArchiveDrawer.module.css';
 
@@ -87,6 +88,23 @@ const MONTH_NAMES = [
   'December',
 ];
 
+/**
+ * What an unlabelled item is called when it is spoken aloud.
+ *
+ * Only ever a fallback: anything the manifest gave a label to is announced by
+ * that label, because what she wrote on it is a better name than what it is.
+ * 'in-transit' is unreachable here — a docket has no blob, so it can never be
+ * in her opened history — and is present because the map is exhaustive rather
+ * than because the case occurs.
+ */
+const FILED_AS: Record<ItemType, string> = {
+  letter: 'A letter',
+  bouquet: 'A bouquet',
+  tape: 'A tape',
+  disc: 'A disc',
+  'in-transit': 'A docket',
+};
+
 function spokenDate(on: string): string {
   const [year, month, day] = on.split('-');
   const name = MONTH_NAMES[Number(month) - 1];
@@ -142,7 +160,17 @@ export default function ArchiveDrawer({
   const filed = useMemo(() => {
     if (entries === null) return [];
 
-    const byBlob = new Map(entries.map((entry) => [entry.blob, entry]));
+    /*
+     * `blob` is optional now — an in-transit docket has no sealed payload to
+     * name — so the index is built only from things that have one. A docket
+     * could never appear in her opened history in any case; skipping it here
+     * means the map's keys are all genuine blob UUIDs rather than one of them
+     * being `undefined`, which would have matched any entry that also lacked a
+     * blob and filed a promise as though she had opened it.
+     */
+    const byBlob = new Map(
+      entries.flatMap((entry) => (entry.blob === undefined ? [] : [[entry.blob, entry] as const])),
+    );
 
     return Object.entries(opened)
       .flatMap(([blob, record]) => {
@@ -202,10 +230,18 @@ export default function ArchiveDrawer({
                  * and when it arrived — the same thing an eye gets from
                  * looking at it, which is the rule the wall follows too.
                  */
-                aria-label={`${entry.label ?? 'A letter'}, opened ${spokenDate(record.on)}`}
+                /*
+                 * "A letter" is no longer the right fallback for something
+                 * with no label, because it is no longer true — a drawer holds
+                 * four kinds of mail now (BRIEF §13). Named for what the thing
+                 * actually is, and still never a count and never a position:
+                 * one item, what it is, and when it arrived, which is the same
+                 * rule the wall follows.
+                 */
+                aria-label={`${entry.label ?? FILED_AS[itemTypeOf(entry)]}, opened ${spokenDate(record.on)}`}
                 onClick={() => onOpenLetter(entry)}
               >
-                <ArchivedEnvelope seed={entry.seed} openedOn={record.on} />
+                <ArchivedItem entry={entry} openedOn={record.on} />
 
                 {/*
                   Written on the liner under the envelope, the way a card index

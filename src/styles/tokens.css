@@ -84,6 +84,81 @@
   --brass-300: #d4b163; /* polished edge */
   --brass-200: #e8cd8b; /* a fresh polish highlight */
 
+  /*
+   * --- Blooms: a wrapped bouquet (BRIEF §5.2) --------------------------
+   *
+   * Every one of these is a dried or dusk-lit flower rather than a fresh one,
+   * and the constraint is the same one that set the letter papers: this room
+   * sits under 12% lightness with a single 2700K bulb in it. A saturated
+   * flower in here would be the brightest and loudest thing in the frame by a
+   * wide margin — brighter than the lamp's own pool on the counter — and it
+   * would read as a sticker on a photograph of a post office.
+   *
+   * So they are held to roughly the value of the paper: present, warm, and
+   * clearly not paper, but never competing with the light source. They differ
+   * from one another in HUE far more than in brightness, which is what lets a
+   * bunch of six read as six flowers rather than as six blobs.
+   */
+  /*
+   * Deepened from a first pass that was tuned on the wall, where a head is six
+   * pixels across and reads as a dab of colour. In her hand the same values
+   * came out as flat saturated discs on black — the one place in this project
+   * where something looked drawn rather than lit. These sit a step darker, so
+   * the lamp on the near side of each head has somewhere to be bright against.
+   */
+  --bloom-rose: #a06d69; /* a dusty pink, barely a pink at all */
+  --bloom-ochre: #a17e36; /* dried marigold */
+  --bloom-cream: #c4b391; /* the palest head, close to the paper */
+  --bloom-lilac: #85758f; /* dried statice — the only cool one */
+  --bloom-rust: #8b4e33; /* a spent rose */
+  /* Foliage: sage and eucalyptus, both grey rather than green. */
+  --foliage: #5c6650;
+  --foliage-dark: #3d4433;
+
+  /*
+   * --- Cassette shells (BRIEF §5.3) ------------------------------------
+   *
+   * The darkest OBJECTS in the project, and deliberately so — a cassette is
+   * the one piece of mail here that is not paper, and being plainly darker
+   * than everything around it is most of how it is recognised at 40px.
+   *
+   * Still not black. Nothing in this room is black, and a black slab under a
+   * tungsten bulb would read as a hole in the shelf rather than as a thing
+   * lying in it. All three are warm, and all three sit just above the wood
+   * they are seen against so the silhouette survives.
+   */
+  --shell-smoke: #3a3630; /* smoked grey, the common one */
+  --shell-char: #2b2724; /* near-black plastic */
+  --shell-umber: #443428; /* a browner shell, warmed by the lamp */
+  /* The tape itself, seen through the hub windows. */
+  --tape-reel: #4a3526;
+  /* The bright hub teeth and the spool cores. */
+  --tape-hub: #cfc4ae;
+
+  /*
+   * --- The disc, which is the only reflective thing in the room --------
+   *
+   * Paper, wood, wax, twine and even brass are all dull here. A CD is not: it
+   * throws a hard-edged arc of the lamp straight back. That single property is
+   * what makes a disc unmistakable in a dark box, so it gets a proper
+   * highlight token rather than being asked to make do with brass.
+   */
+  --disc-face: #b9b6ad; /* the data side, dull silver under tungsten */
+  --disc-sheen: #f2e2c0; /* where the lamp lands, warm not white */
+  --disc-hub: #8e8b83; /* the clear plastic centre ring */
+
+  /*
+   * --- The in-transit docket (BRIEF §7) --------------------------------
+   *
+   * Buff card and grey printer's ink. Duller and greyer than any stationery
+   * on this wall, because it is a form rather than a letter — the difference
+   * between something sent to her and something written about something being
+   * sent to her.
+   */
+  --docket-card: #a99a7d;
+  --docket-rule: #6d6350;
+  --docket-stamp: #4c4436;
+
   /* --- Wax: seals ----------------------------------------------------- */
   --wax-800: #4a120e;
   --wax-700: #631812;

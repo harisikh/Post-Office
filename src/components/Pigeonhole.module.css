@@ -113,12 +113,42 @@
 }
 
 /* ---------------------------------------------------------------------
- * STATES
+ * STATES (BRIEF §10)
  *
- * Empty is the base above: a dark box and its plate. Sealed and Ready differ
- * only in the envelope inside them (see Envelope.module.css) — the box does
- * not change, because in a real post office the box never changes.
+ * Empty is the base above: a dark box and its plate. Available and In-transit
+ * differ only in what is standing inside them — the box itself does not change,
+ * because in a real post office the box never changes. That is why these two
+ * rules are empty and why they should stay empty: the moment a pigeonhole
+ * starts colouring itself according to its contents, the wall stops being
+ * carpentry and becomes a status display.
+ *
+ * They exist at all because `styles[state]` needs a class for every state. A
+ * missing one resolves to `undefined` and lands in the DOM as the literal
+ * string "undefined" in the class list, which is harmless right up until
+ * somebody writes a stylesheet rule for it by accident.
  * ------------------------------------------------------------------- */
+
+.empty {
+  /* Nothing here, nothing promised. */
+}
+
+.ready {
+  /* Mail is present and can be opened now, password or not. */
+}
+
+/*
+ * IN-TRANSIT — a docket card, set back in the box where the lamp does not
+ * reach it (BRIEF §7). The setting-back is done by the card itself, in
+ * MailObject.module.css, exactly as an envelope's Ready position is done by the
+ * envelope: lighting belongs to the object's place in the box, not to the box.
+ *
+ * What IS different here is the cursor. Every other occupied box opens when she
+ * taps it; this one does not, and a hand cursor promising otherwise would be
+ * the interface lying a beat before the card refuses.
+ */
+.in-transit {
+  cursor: default;
+}
 
 /*
  * READ — the envelope is gone, but the box is not the same as one that never

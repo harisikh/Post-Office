@@ -30,6 +30,14 @@ dist-ssr
 #                         protected letters, and those keys exist nowhere else
 #                         in the universe. See docs/BRIEF.md §8.1.
 #   letters/              the bodies, in the clear.
+#   assets/               the collectibles, in the clear — the voice notes, the
+#                         videos, the photographs. These are the most personal
+#                         files in the project by some distance, and they are
+#                         the whole reason BRIEF §9 seals assets INSIDE the
+#                         encrypted payload rather than serving them from a
+#                         path: an image at a guessable URL is an unlocked
+#                         letter. Committing this folder would put the
+#                         plaintext of every one of them next to the ciphertext.
 #   site.key              the single AES key every UNPROTECTED item is
 #                         encrypted under (BRIEF §8.2).
 #
@@ -46,6 +54,7 @@ dist-ssr
 # secret; see .github/workflows/deploy.yml and README, "The site key".
 content/manifest.source.json
 content/letters/
+content/assets/
 content/site.key
 
 # The design brief itself.

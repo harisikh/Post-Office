@@ -52,6 +52,21 @@
  * is spent by both.
  */
 
+/* ---------------------------------------------------------------------------
+ * THE SEEDED-TRAIT MACHINERY, SHARED WITH THE OTHER THREE OBJECTS.
+ *
+ * `trait` and `t1` are exported, and src/data/objects.ts — which describes the
+ * parcel, the cassette and the disc — is the only thing that imports them.
+ *
+ * They are shared rather than copied for the reason this whole file exists: a
+ * second implementation of "pull trait number 7 out of this seed" would be a
+ * second random number generator, and two generators mean an object that looks
+ * one way in a pigeonhole and another way in her hand. What is NOT shared is
+ * any actual geometry. A parcel is not a wide envelope and a cassette is not a
+ * small one; they are different objects that happen to be varied by the same
+ * arithmetic, and objects.ts describes them from scratch.
+ * ------------------------------------------------------------------------- */
+
 /** FNV-1a. Small, fast, and gives well-mixed bits from a short string. */
 function hashString(value: string): number {
   let hash = 2166136261;
@@ -67,14 +82,31 @@ function hashString(value: string): number {
  * Re-mixing per index keeps the traits independent — otherwise every envelope
  * that leaned left would also be the same width.
  */
-function trait(seed: number, index: number, min: number, max: number): number {
+export function trait(seed: number, index: number, min: number, max: number): number {
   const mixed = (Math.imul(seed ^ (index * 0x9e3779b9), 2654435761) >>> 0) % 1000;
   return min + (mixed / 1000) * (max - min);
 }
 
 /** As above, rounded, for the many places that want one decimal place. */
-function t1(seed: number, index: number, min: number, max: number): string {
+export function t1(seed: number, index: number, min: number, max: number): string {
   return trait(seed, index, min, max).toFixed(1);
+}
+
+/**
+ * The numeric seed behind one published style token, for objects that want the
+ * randomness but have no use for the palette.
+ *
+ * A docket has no paper colour and no hand; a cassette's shell is not the
+ * envelope's paper. All three still need to be the same object every visit, and
+ * this is the half of the token that says so — the sixteen random hex
+ * characters minted by tools/seal.mjs, mixed down to one number.
+ *
+ * It reads `slice(3)` exactly as unpackStyle does, which is what lets an
+ * in-transit entry publish "000" followed by its randomness and be unpacked by
+ * the same code as everything else. One token format on the wall, one unpacker.
+ */
+export function seedOf(token: string): number {
+  return hashString(token.slice(3));
 }
 
 /**
@@ -248,6 +280,22 @@ const PALETTES: Record<string, EnvelopePalette> = {
 
 const FALLBACK = PALETTES['cream-red-wax'];
 
+/**
+ * The packaging palette behind a token — the paper, the fold and the wax.
+ *
+ * Exported for the parcel a bouquet arrives in. BRIEF §5.2 wraps a bouquet
+ * "the way a florist wraps them", and the manifest's `envelope` field names
+ * that wrapping exactly as it names an envelope's stock: these three fields are
+ * the packaging, not the contents (see ManifestEntry). So a parcel's paper is
+ * the same aged stock at the same value, and its ribbon takes the palette's wax
+ * colour — which is why a bouquet sits in the room's palette without a single
+ * new token being invented for it.
+ */
+export function paletteOf(token: string): { paper: string; fold: string; wax: string } {
+  const { palette } = unpackStyle(token);
+  return PALETTES[palette] ?? FALLBACK;
+}
+
 /** One envelope's style, unpacked from the token wall.json publishes. */
 interface EnvelopeStyle {
   /** Palette name, e.g. "cream-red-wax". */
@@ -419,6 +467,23 @@ export function envelopeVars(token: string): Record<string, string> {
     '--env-twine-sag': `${t1(seed, 13, 2.4, 4.6)}%`,
     /* Where along the wrap the knot ended up. */
     '--env-twine-knot': `${t1(seed, 14, 56, 68)}%`,
+
+    /*
+     * THE SAME KNOT, UNDER THE NAME EVERY WRAP IN THE PROJECT PUBLISHES.
+     *
+     * A bouquet's ribbon, a sleeve's band and this envelope's twine are three
+     * different fastenings that are all untied by one gesture on one invisible
+     * handle (see OpeningSequence.tsx). What differs between them is only where
+     * on the object that handle has to sit — so each wrap answers for itself
+     * under a shared name, rather than the hand carrying a table of four
+     * answers that has to be extended every time a fifth kind of mail arrives.
+     *
+     * These two are not new geometry. They are the twine's existing knot,
+     * spelled the way the other wraps spell theirs: the vertical one lands on
+     * the string near the bottom of its bow, which is where the knot is.
+     */
+    '--tie-x': `${t1(seed, 14, 56, 68)}%`,
+    '--tie-y': `calc(${t1(seed, 12, 52, 60)}% + ${t1(seed, 13, 2.4, 4.6)}% * 0.8)`,
 
     /* ------------------------------------------------------------------
      * THE BRASS CLASP — protected envelopes only (BRIEF §8.1).

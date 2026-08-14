@@ -88,12 +88,27 @@ const ALLOWED = new Set([
   'blob',
   'slot',
   'seed',
+  'itemType',
   'label',
   'heart',
   'protected',
   'hint',
   'wheels',
 ]);
+
+/** BRIEF §16. Absent means 'letter'; see itemTypeOf in src/data/types.ts. */
+const typeOf = (entry) => entry.itemType ?? 'letter';
+
+/**
+ * WHAT AN IN-TRANSIT DOCKET IS ALLOWED TO PUBLISH, AND IT IS THREE FIELDS.
+ *
+ * BRIEF §7 gives a card no date and no name, and §16 allows the entry nothing
+ * beyond its type and its slot. This is the last gate before it ships, and it
+ * is checked as a CLOSED set rather than against the whitelist above: every
+ * other field on that list — a label, a hint, a clasp — would be the card
+ * announcing what is coming, which is the one thing a promise must not do.
+ */
+const DOCKET_FIELDS = new Set(['slot', 'itemType', 'seed']);
 
 const problems = [];
 const fail = (message) => problems.push(message);
@@ -189,11 +204,44 @@ async function main() {
     fail('dist/wall.json is missing or empty — the deployed wall would have no envelopes');
   }
 
+  /* Counted separately, because a docket seals nothing and so has no blob to
+   * match against public/sealed/. */
+  let dockets = 0;
+
   for (const entry of wall) {
     for (const key of Object.keys(entry)) {
       if (!ALLOWED.has(key)) {
         fail(`dist/wall.json: ${ref(entry.blob)} carries "${key}", which is not published`);
       }
+    }
+
+    /* ---- the in-transit docket (BRIEF §7) ------------------------------ */
+
+    if (typeOf(entry) === 'in-transit') {
+      dockets += 1;
+
+      const extra = Object.keys(entry).filter((key) => !DOCKET_FIELDS.has(key));
+      if (extra.length > 0) {
+        fail(
+          `dist/wall.json: the docket in slot ${entry.slot} publishes ${extra.join(', ')}. ` +
+            `A card says nothing about what is coming — no date and no name (BRIEF §7).`,
+        );
+      }
+
+      /* Nothing below applies: it has no blob, no clasp and no contents. */
+      continue;
+    }
+
+    /*
+     * `itemType` says what is standing in the box, and the browser cannot draw
+     * a wall without it — a cassette and a bouquet are not envelope-shaped. It
+     * is published on purpose and is not a secret under BRIEF §8, which
+     * narrowed what is protected to what is written or recorded INSIDE a piece
+     * of mail. What is checked is that it is one of the four kinds, so a typo
+     * in the manifest cannot ship as an item the wall has no drawing for.
+     */
+    if (!['letter', 'bouquet', 'tape', 'disc'].includes(typeOf(entry))) {
+      fail(`dist/wall.json: ${ref(entry.blob)} publishes an unknown itemType`);
     }
 
     if (!expectedBlobs.has(entry.blob)) {
@@ -239,8 +287,17 @@ async function main() {
     }
   }
 
-  if (wall.length !== expectedBlobs.size) {
-    fail(`dist/wall.json has ${wall.length} entries, expected ${expectedBlobs.size}`);
+  /*
+   * The dockets are subtracted before the count is compared. They are entries
+   * on the wall with no sealed payload behind them, so a wall of sixteen items
+   * and twelve promises legitimately has twenty-eight entries and sixteen
+   * blobs.
+   */
+  if (wall.length - dockets !== expectedBlobs.size) {
+    fail(
+      `dist/wall.json has ${wall.length - dockets} piece(s) of mail (plus ${dockets} ` +
+        `docket(s)), expected ${expectedBlobs.size}`,
+    );
   }
 
   // --- 2. keys.json must not exist -----------------------------------------
@@ -437,7 +494,10 @@ async function main() {
   }
 
   console.log(`[verify-dist] mode: ${mode}`);
-  console.log(`[verify-dist] wall.json: ${wall.length} envelopes, all on the whitelist`);
+  console.log(
+    `[verify-dist] wall.json: ${wall.length - dockets} piece(s) of mail and ` +
+      `${dockets} docket(s), all on the whitelist`,
+  );
   console.log('[verify-dist] no keys.json — the per-item key map is gone');
   console.log(`[verify-dist] sealed: ${distBlobs.length} blobs, identical to the repo`);
   console.log(`[verify-dist] distinct blob sizes: ${[...sizes].sort((a, b) => a - b).join(', ')}`);

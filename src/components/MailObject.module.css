@@ -1,0 +1,1021 @@
+/*
+ * THE PARCEL, THE CASSETTE, THE DISC AND THE DOCKET.
+ *
+ * Companion to MailObject.tsx; read the note at the top of that file, and the
+ * one at the top of src/data/objects.ts, before changing anything here. Between
+ * them they contain the argument for why these four are the shapes they are.
+ *
+ * ---------------------------------------------------------------------------
+ * EVERY OBJECT SIZES ITSELF AGAINST ITS PARENT, IN PERCENTAGES.
+ *
+ * No pixels, anywhere, for anything structural. The same rules draw a 47px
+ * object in a pigeonhole, a 140px one under the reading glass and a 300px one
+ * in her hand, and they do it without a media query or a second stylesheet
+ * because nothing in here knows how big it is. What is allowed to vary with
+ * size is DETAIL — the `.detailed` modifier turns on fibre, creases and
+ * writing — and detail may only ever be added, never contradicted.
+ *
+ * ---------------------------------------------------------------------------
+ * THE LAMP.
+ *
+ * Hangs above and slightly in front, exactly as in the rest of the room. None
+ * of these objects is rotated (unlike the wall envelope, which is stood on its
+ * short edge), so the light arrives from local up-and-left everywhere in this
+ * file and the two variables below never flip.
+ *
+ * No gradients — BRIEF §4. Every curved, domed and polished surface below is
+ * built from flat colour and layered shadow.
+ */
+
+.object {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  z-index: 1;
+
+  --lamp: 1px 1px;
+  --lamp-away: -1px -1px;
+
+  /*
+   * The object measures itself, so any writing on it can be sized in the
+   * object's own units rather than in pixels somebody picked per breakpoint.
+   * Same device, same reason, as the envelope — see the long note in
+   * Envelope.module.css.
+   */
+  container-type: size;
+}
+
+/* ===========================================================================
+ * THE PARCEL — flowers, wrapped and tied.
+ * ========================================================================= */
+
+.parcel {
+  /*
+   * WIDE AND LOW, where the envelope is narrow and tall.
+   *
+   * The proportion IS the tell. An envelope's long edge runs to about 0.7 of
+   * the pigeonhole's height, standing on end; this is measured across instead
+   * and never reaches as high. Two objects that occupied the same footprint
+   * would be one object with different things drawn on it.
+   */
+  width: calc(var(--par-width) * 100%);
+  /* Tall enough to hold the paper AND the blooms standing above it. */
+  height: 84%;
+
+  transform: translate(-50%, -50%) translateY(var(--par-lift)) rotate(var(--par-tilt));
+}
+
+/*
+ * THE PAPER. A trapezoid, gathered to a pinch at the bottom.
+ *
+ * Anchored to the BOTTOM of the parcel's box rather than filling it, because
+ * the space above it is where the flowers are. Its height is seeded, so a tall
+ * wrap with short blooms and a short wrap with long ones are both possible —
+ * which is the difference between a bunch and a diagram of a bunch.
+ */
+.wrap {
+  position: absolute;
+  inset: auto 0 0 0;
+  height: calc(var(--par-height) * 100%);
+  z-index: 2;
+
+  background-color: var(--par-paper);
+  /* Gathered at the foot. The top edge is torn, not cut — a florist tears
+   * paper off a roll, and a ruled edge here reads as a shopping bag. */
+  clip-path: polygon(
+    0% var(--par-mouth),
+    12% 0%,
+    38% var(--par-mouth),
+    64% 0%,
+    88% var(--par-mouth),
+    100% 0%,
+    calc(100% - var(--par-taper)) 100%,
+    var(--par-taper) 100%
+  );
+
+  /*
+   * The near face of a cone is lit down its middle and falls away at both
+   * sides. Two insets, no gradient (BRIEF §4).
+   *
+   * In pixels, and that is not a lapse from the percentages-only rule above —
+   * box-shadow offsets and blurs cannot take a percentage at all, in any
+   * browser, so there is no version of this rule that scales. Kept small enough
+   * that being fixed does not read as wrong at either size, which is the same
+   * compromise the envelope makes for the same reason.
+   */
+  box-shadow:
+    inset 4px 0 7px color-mix(in srgb, var(--par-fold) 70%, transparent),
+    inset -4px 0 7px color-mix(in srgb, var(--par-fold) 70%, transparent);
+}
+
+/*
+ * THE CREASES. Paper gathered at one point radiates folds from it, and those
+ * folds are most of why a flat shape reads as wrapped paper. Hand size only:
+ * at 47px they fall below a pixel and would be noise.
+ */
+.crease {
+  position: absolute;
+  bottom: 0;
+  left: 50%;
+  width: 1px;
+  height: 88%;
+
+  background-color: rgba(8, 4, 1, 0.16);
+  transform-origin: bottom center;
+}
+
+.creaseA {
+  transform: rotate(var(--par-crease-a));
+}
+.creaseB {
+  transform: rotate(var(--par-crease-b));
+}
+.creaseC {
+  transform: rotate(var(--par-crease-c));
+}
+
+/* --- what is standing in it ------------------------------------------- */
+
+/*
+ * Behind the paper in the stack, so the wrap's top edge cuts every stem off at
+ * the height it was gathered to. Drawing the bunch in front would put a bouquet
+ * lying on a cone.
+ */
+.bunch {
+  position: absolute;
+  inset: 0 0 auto 0;
+  /*
+   * Down PAST the paper's mouth by a good margin, not up to it.
+   *
+   * The overlap is what lets the stems finish behind the paper instead of at
+   * its edge, and it is why the heads can be placed low in this box without
+   * hanging in space: everything below the paper's top edge is simply hidden by
+   * the paper, which is what a wrapped bunch actually does.
+   */
+  height: calc(100% - var(--par-height) * 100% + 26%);
+  z-index: 1;
+}
+
+/*
+ * THE GATHERED STEMS.
+ *
+ * Bottom-anchored and tapering to a point, so they converge on the fist the
+ * paper is pinched around — the same pinch, because it is the same hand. Their
+ * lower half disappears behind the wrap, which is the only reason the join
+ * between flowers and paper never has to be drawn.
+ */
+.stems {
+  position: absolute;
+  left: 50%;
+  bottom: 0;
+  /* Narrow. Wider than this and the stems stop reading as a handful and start
+   * reading as a dark green block behind the flowers, which is what the first
+   * version looked like. */
+  width: 20%;
+  height: 74%;
+  transform: translateX(-50%);
+
+  background-color: var(--foliage-dark);
+  clip-path: polygon(4% 0%, 96% 0%, 66% 100%, 34% 100%);
+}
+
+.bloom {
+  position: absolute;
+  aspect-ratio: 1;
+
+  background-color: var(--bloom);
+  /* Never a circle. A lopsided radius on every head is what stops six of them
+   * reading as a row of dots. */
+  border-radius: 54% 46% 58% 42% / 48% 56% 44% 52%;
+  /*
+   * Centred on its seeded x with a transform, NOT with a negative margin. A
+   * percentage margin resolves against the PARENT's width, but a head's own
+   * width is a different percentage of that same parent — so a margin of
+   * "half" would only have been half for one particular bloom size and would
+   * have shifted every other head off its stem.
+   */
+  transform: translateX(-50%) rotate(var(--bloom-angle));
+
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 224, 180, 0.28),
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.42),
+    var(--lamp-away) 1px rgba(8, 4, 1, 0.4);
+}
+
+/*
+ * An open head is flatter and wider than a bud, and it has petals. Four notches
+ * cut out of the silhouette read as petals at hand size and simply soften the
+ * outline at wall size, which is the correct behaviour at both.
+ */
+.bloomOpen {
+  border-radius: 42% 58% 46% 54% / 52% 44% 56% 48%;
+  transform: translateX(-50%) rotate(var(--bloom-angle)) scaleY(0.82);
+}
+
+.bloomEye {
+  position: absolute;
+  inset: 34%;
+  background-color: color-mix(in srgb, var(--bloom) 52%, var(--ink-900));
+  border-radius: var(--radius-round);
+}
+
+/*
+ * Foliage. Behind the heads, reaching further out sideways — the untidy edges
+ * of the silhouette are theirs, and they are what stop the bunch reading as a
+ * dome.
+ */
+.sprig {
+  position: absolute;
+  width: 2.5%;
+  background-color: var(--foliage);
+  border-radius: var(--radius-round);
+  transform-origin: bottom center;
+  transform: rotate(var(--sprig-angle));
+  box-shadow: var(--lamp-away) 0 rgba(8, 4, 1, 0.35);
+}
+
+/* --- the ribbon -------------------------------------------------------- */
+
+/*
+ * Both of these are children of .wrap, so their percentages are of the PAPER's
+ * box rather than the whole parcel's — and the paper's clip-path cuts them to
+ * its own tapered silhouette, which is what makes the ribbon go around the cone
+ * instead of across it.
+ */
+.ribbon {
+  position: absolute;
+  /* Past both edges, so the cone's own clip is what ends it. */
+  left: -6%;
+  right: -6%;
+  top: var(--par-ribbon-y);
+  height: var(--par-ribbon-w);
+  z-index: 3;
+
+  background-color: var(--par-ribbon);
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 201, 141, 0.2),
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.45);
+}
+
+.bow {
+  position: absolute;
+  left: var(--par-bow-x);
+  top: var(--par-ribbon-y);
+  width: var(--par-bow-size);
+  aspect-ratio: 1.2;
+  z-index: 4;
+
+  /* Centred on the ribbon, and sitting slightly above it the way a knot does. */
+  transform: translate(-50%, -34%);
+}
+
+.bowLoop {
+  position: absolute;
+  inset: 0;
+  background-color: var(--par-ribbon);
+  /* Two loops and two tails, as one lopsided shape. A bow tied by a person is
+   * never symmetrical, which is why this is not a pair of mirrored ellipses. */
+  border-radius: 60% 40% 45% 55% / 55% 45% 55% 45%;
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 201, 141, 0.24),
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.5),
+    var(--lamp-away) 1px rgba(8, 4, 1, 0.45);
+}
+
+.bowKnot {
+  position: absolute;
+  inset: 32% 38%;
+  background-color: color-mix(in srgb, var(--par-ribbon) 82%, var(--wood-950));
+  border-radius: var(--radius-round);
+}
+
+/* ===========================================================================
+ * THE CASSETTE AND ITS SLEEVE.
+ * ========================================================================= */
+
+.tape {
+  width: calc(var(--tape-width) * 100%);
+  /*
+   * A compact cassette is 100 by 64 millimetres. Holding 1.56:1 exactly is what
+   * makes this read as a cassette rather than as a small dark envelope, and it
+   * is also the proportion that separates it from every other object here: it
+   * is the only piece of mail on this wall that is WIDER than it is tall.
+   */
+  aspect-ratio: 1.56;
+  /* Sits high in the box, because the sleeve it is pushed into takes up the
+   * bottom of the space and the box's floor is below that. */
+  height: auto;
+
+  transform: translate(-50%, -50%) translate(var(--tape-shift), var(--tape-lift))
+    rotate(var(--tape-tilt));
+}
+
+/* --- the shell --------------------------------------------------------- */
+
+.shell {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+
+  background-color: var(--tape-shell);
+  border-radius: var(--radius-sm);
+
+  container-type: size;
+
+  /*
+   * Moulded plastic, not paper: it has a hard lit edge along the top and a
+   * definite thickness. This is also what keeps the darkest object on the wall
+   * from dissolving into the dark box behind it — the rim is the silhouette.
+   */
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 155, 0.3),
+    inset 0 0 0 1px rgba(8, 4, 1, 0.5),
+    inset 0 -2px 3px rgba(8, 4, 1, 0.55),
+    0 2px 4px rgba(8, 4, 1, 0.7);
+}
+
+/* Used only when the cassette is drawn free of its sleeve, in her hand. */
+.shell.detailed {
+  border-radius: var(--radius-md);
+}
+
+/*
+ * THE LABEL — a paper sticker applied by hand, and never quite square.
+ *
+ * BRIEF §5.3: "It has a handwritten label — that label is where a title or a
+ * date goes." It is blank on the wall, because the title is sealed inside the
+ * payload and she has not opened it yet. A blank label is the truthful picture
+ * of a tape she has not heard.
+ */
+.label {
+  position: absolute;
+  top: var(--tape-label-top);
+  left: var(--tape-label-inset);
+  right: var(--tape-label-inset);
+  height: var(--tape-label-height);
+  z-index: 2;
+
+  background-color: var(--tape-label-paper);
+  border-radius: var(--radius-hairline);
+  transform: rotate(var(--tape-label-skew));
+
+  box-shadow:
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.2),
+    var(--lamp-away) 1px rgba(8, 4, 1, 0.5);
+}
+
+.labelInk {
+  position: absolute;
+  inset: 12% 8% auto 8%;
+
+  font-family: var(--font-signature);
+  /*
+   * Sized off the CASSETTE's own box, exactly as the envelope's ink is sized
+   * off the envelope's. So this is one piece of handwriting at its true size,
+   * illegible in a pigeonhole and readable in her hand, rather than two
+   * decisions that currently agree.
+   *
+   * 11, not the 17 this started at. The label is about 45% of the shell and a
+   * title runs to three lines of script; at 17cqh those three lines were taller
+   * than the paper they were written on, and the last of them ran off the
+   * sticker and across the shell. A person writing on a cassette label writes
+   * small enough to fit on it — that is what the size has to encode.
+   */
+  font-size: 11cqh;
+  line-height: 1.25;
+  text-align: center;
+  text-wrap: balance;
+
+  color: color-mix(in srgb, var(--ink-900) calc(var(--tape-ink-alpha) * 100%), transparent);
+  transform: rotate(var(--tape-ink-angle));
+
+  pointer-events: none;
+  user-select: none;
+}
+
+/* The two faint printed rules a blank cassette label comes with. */
+.labelRule {
+  position: absolute;
+  left: 8%;
+  right: 8%;
+  height: 1px;
+  background-color: rgba(93, 68, 42, 0.22);
+}
+
+.labelRuleA {
+  top: 58%;
+}
+.labelRuleB {
+  top: 78%;
+}
+
+/* --- the hubs ---------------------------------------------------------- */
+
+/*
+ * TWO PALE CIRCLES ON A DARK SLAB — the single most legible thing about a
+ * cassette, and the reason this object is recognisable long after every other
+ * detail on it has fallen below a pixel.
+ */
+.hub {
+  position: absolute;
+  top: var(--tape-hub-y);
+  width: var(--tape-hub-size);
+  aspect-ratio: 1;
+  z-index: 3;
+
+  /*
+   * Centred on its own point with a transform rather than with negative
+   * margins. `margin-top` as a percentage resolves against the containing
+   * block's WIDTH — not its height — so a "half the hub" margin computed from a
+   * width-based percentage would have pushed both hubs visibly high, and by an
+   * amount that changed with the cassette's aspect ratio rather than staying
+   * put. A transform percentage resolves against the element's own box, which
+   * is the thing actually being centred.
+   */
+  transform: translate(-50%, -50%);
+
+  background-color: var(--tape-reel);
+  border-radius: var(--radius-round);
+  box-shadow:
+    inset var(--lamp-away) 1px rgba(8, 4, 1, 0.7),
+    inset var(--lamp) 0 rgba(255, 201, 141, 0.12),
+    inset 0 0 0 1px rgba(8, 4, 1, 0.55);
+}
+
+.hubLeft {
+  left: calc(50% - var(--tape-hub-gap));
+}
+
+.hubRight {
+  left: calc(50% + var(--tape-hub-gap));
+}
+
+/*
+ * How much tape is wound on this side. The two differ, which is the one thing
+ * that genuinely varies between two real cassettes — and it says something
+ * true: this one has been played, and stopped partway.
+ */
+.spool {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--fill);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+
+  background-color: var(--tape-hub);
+  border-radius: var(--radius-round);
+  box-shadow: inset var(--lamp-away) 0 rgba(8, 4, 1, 0.45);
+}
+
+/* The exposed tape across the gate, between the two hubs. */
+.gate {
+  position: absolute;
+  left: 34%;
+  right: 34%;
+  bottom: 6%;
+  height: 7%;
+  z-index: 2;
+
+  background-color: var(--tape-reel);
+  box-shadow: inset 0 1px 2px rgba(8, 4, 1, 0.8);
+}
+
+.scuff {
+  position: absolute;
+  left: var(--tape-scuff-x);
+  top: var(--tape-scuff-y);
+  width: var(--tape-scuff-w);
+  height: 2%;
+  z-index: 4;
+
+  background-color: rgba(255, 215, 155, 0.14);
+  border-radius: var(--radius-round);
+}
+
+/* --- the sleeve -------------------------------------------------------- */
+
+/*
+ * The paper sleeve, in front of the lower part of the shell.
+ *
+ * A cassette is pushed into a sleeve bottom-first, so what stays visible above
+ * it is the top of the shell — which is exactly the part carrying the label and
+ * the two hub windows. The wall therefore gets the whole of the tell for free,
+ * and the paper across the bottom is what says this is MAIL rather than a
+ * cassette somebody left on a shelf.
+ */
+.sleeve {
+  position: absolute;
+  /*
+   * IT COVERS THE BOTTOM QUARTER AND NOT A MILLIMETRE MORE.
+   *
+   * The first version came up to 46%, which looked right on paper and was
+   * wrong on screen for a reason that is entirely arithmetic: the hub windows
+   * sit at 68% of the shell, so a sleeve reaching to 46% covered BOTH OF THEM.
+   * What was left was a pale label above a pale sleeve with a sliver of dark
+   * between — a cassette with the one feature that makes a cassette
+   * recognisable hidden behind its own packaging.
+   *
+   * At 74% the label, the shell and both hubs are all clear of it, and there is
+   * still plainly a paper sleeve across the foot saying this is mail rather
+   * than a cassette somebody left on a shelf.
+   */
+  inset: 74% -6% -10% -6%;
+  z-index: 5;
+
+  background-color: var(--letter-foxed);
+  border-radius: 0 0 var(--radius-sm) var(--radius-sm);
+
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 155, 0.3),
+    inset 0 0 0 1px rgba(8, 4, 1, 0.14),
+    0 2px 5px rgba(8, 4, 1, 0.6);
+}
+
+/* The dark line of the sleeve's opening, where the shell disappears into it. */
+.sleeveMouth {
+  position: absolute;
+  inset: 0 4% auto 4%;
+  height: 3px;
+  background-color: rgba(8, 4, 1, 0.5);
+  box-shadow: 0 1px 0 rgba(255, 215, 155, 0.16);
+}
+
+/* ---------------------------------------------------------------------
+ * THE BAND — what holds a sleeve shut, on both the tape and the disc.
+ *
+ * A sleeve has no flap, so there is nothing for wax to be poured onto; it is
+ * banded rather than sealed. That is not a shortcut around BRIEF §11's step 6 —
+ * it is what actually closes a sleeve, and it keeps the untying to one gesture
+ * on one knot, which is the same gesture the envelope's thread takes.
+ *
+ * Waxed linen, pale, exactly the twine on the envelope. Same material across
+ * the whole wall, because one person tied all of this.
+ * ------------------------------------------------------------------- */
+
+.band {
+  position: absolute;
+  left: -3%;
+  right: -3%;
+  top: var(--tie-y);
+  height: var(--tie-w);
+  z-index: 6;
+
+  --twine: color-mix(in srgb, #e6dcc2 74%, var(--wood-800));
+
+  /* Only the bottom border is drawn, with an elliptical radius on that corner
+   * pair, so the line bows downward between the two edges it disappears behind
+   * — the same construction as the envelope's twine, and for the same reason. */
+  border-bottom: 1px solid var(--twine);
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+  box-shadow: var(--lamp-away) 0 rgba(8, 4, 1, 0.3);
+}
+
+.bandKnot {
+  position: absolute;
+  left: var(--tie-x);
+  bottom: -2px;
+  width: 6%;
+  aspect-ratio: 1;
+
+  background-color: var(--twine);
+  /* Tied, not moulded: a knot is a lump with a flat side. */
+  border-radius: 54% 46% 60% 40% / 48% 58% 42% 52%;
+  transform: translateX(-50%);
+  box-shadow: var(--lamp-away) 0 rgba(8, 4, 1, 0.45);
+}
+
+/* ===========================================================================
+ * THE DISC IN ITS SLEEVE.
+ * ========================================================================= */
+
+.disc {
+  width: calc(var(--disc-width) * 100%);
+  /* SQUARE — the one shape no other piece of mail on this wall is. */
+  aspect-ratio: 1;
+
+  transform: translate(-50%, -50%) translateY(var(--disc-lift)) rotate(var(--disc-tilt));
+}
+
+.discSleeve {
+  position: absolute;
+  inset: 0;
+
+  background-color: var(--disc-sleeve);
+  border-radius: var(--radius-sm);
+
+  box-shadow:
+    inset 0 1px 0 rgba(255, 215, 155, 0.32),
+    inset 0 0 0 1px rgba(8, 4, 1, 0.16),
+    0 2px 5px rgba(8, 4, 1, 0.6);
+}
+
+/*
+ * The window. Cut into the paper, so its edge is the paper's own thickness
+ * catching the lamp on one side and shadowed on the other — a hole, not a
+ * circle drawn on a square.
+ */
+.window {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--disc-window);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+
+  background-color: var(--wood-950);
+  border-radius: var(--radius-round);
+  overflow: hidden;
+
+  box-shadow:
+    inset var(--lamp) 1px rgba(8, 4, 1, 0.6),
+    inset var(--lamp-away) 0 rgba(255, 215, 155, 0.18);
+}
+
+/*
+ * THE DISC. The only reflective thing in the room — see the note on the
+ * --disc-* tokens. Slightly larger than the window it shows through, so the two
+ * cannot read as one circle drawn twice.
+ */
+.discFace {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  /* Standalone — in her hand, out of the sleeve — it simply fills its box. */
+  width: 100%;
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+
+  background-color: var(--disc-face);
+  border-radius: var(--radius-round);
+  overflow: hidden;
+
+  box-shadow: inset var(--lamp-away) 2px rgba(8, 4, 1, 0.5);
+}
+
+/*
+ * Seen through the sleeve's window it is slightly OVERSIZE, and clipped by the
+ * window's own round edge. That overlap is what makes the paper read as lying
+ * across the disc rather than as a circle drawn inside another circle — the
+ * sleeve's edge crosses it instead of meeting it.
+ */
+.window .discFace {
+  width: var(--disc-face-size);
+}
+
+/*
+ * Where the lamp lands on it: a hard-edged bar, rotated to a seeded angle and
+ * clipped by the disc's own round edge. Flat colour — a gradient here would be
+ * the easy version and is forbidden (BRIEF §4), and it would also be wrong: the
+ * highlight on a disc has a hard edge, which is precisely what makes it read as
+ * polished rather than as matte.
+ */
+.sheen {
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: 50%;
+  width: var(--disc-sheen-w);
+  margin-left: calc(var(--disc-sheen-w) / -2);
+
+  background-color: var(--disc-sheen);
+  opacity: 0.5;
+  transform: rotate(var(--disc-sheen-angle));
+}
+
+.discCentre {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--disc-centre);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+
+  background-color: var(--disc-hub);
+  border-radius: var(--radius-round);
+  box-shadow: inset 0 0 0 1px rgba(8, 4, 1, 0.4);
+}
+
+.discHole {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: var(--disc-hole);
+  aspect-ratio: 1;
+  transform: translate(-50%, -50%);
+
+  background-color: var(--wood-950);
+  border-radius: var(--radius-round);
+  box-shadow: inset 0 1px 2px rgba(8, 4, 1, 0.9);
+}
+
+/*
+ * THE THUMB NOTCH — the half-moon cut into the sleeve's mouth so a disc can be
+ * got out of it. Small, and at a size where nothing else does, it is the detail
+ * that says "paper sleeve" rather than "square envelope".
+ */
+.notch {
+  position: absolute;
+  top: calc(var(--disc-notch) / -2);
+  left: var(--disc-notch-x);
+  width: var(--disc-notch);
+  aspect-ratio: 1;
+  margin-left: calc(var(--disc-notch) / -2);
+
+  background-color: var(--recess-bg);
+  border-radius: var(--radius-round);
+  box-shadow: inset var(--lamp-away) 1px rgba(8, 4, 1, 0.6);
+}
+
+.discInk {
+  position: absolute;
+  top: var(--disc-ink-top);
+  left: 12%;
+  right: 12%;
+
+  font-family: var(--font-signature);
+  font-size: 11cqh;
+  line-height: 1.2;
+  text-align: center;
+  text-wrap: balance;
+
+  color: color-mix(in srgb, var(--ink-900) calc(var(--disc-ink-alpha) * 100%), transparent);
+  transform: rotate(var(--disc-ink-angle));
+
+  pointer-events: none;
+  user-select: none;
+}
+
+.discFibre {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+
+  background-image: url('../assets/grain-paper.svg');
+  background-size: 300px 300px;
+  mix-blend-mode: multiply;
+  opacity: 0.14;
+  border-radius: var(--radius-sm);
+}
+
+/* ===========================================================================
+ * THE IN-TRANSIT DOCKET (BRIEF §7).
+ *
+ * The one object on this wall she cannot open, and the only one that must not
+ * be mistaken for something she can. The way it says so is by being a different
+ * KIND of thing: mail here is soft — aged stock, ink, wax, twine, an object
+ * with weight. A docket is administrative. Thin card, straight ruled lines, a
+ * rubber stamp, no seal, nothing to break.
+ *
+ * It also sits further back in the box, up under the overhang where the lamp
+ * does not reach. Envelope.module.css has carried an unused `.sealed` rule for
+ * exactly this position since the sealed state was removed, and its note
+ * predicted this use: an object standing at the back of an unlit box is what
+ * "not yet" looks like when you are not allowed to write the words.
+ * ========================================================================= */
+
+.docket {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(var(--doc-width) * 100%);
+  aspect-ratio: var(--doc-ratio);
+  z-index: 1;
+
+  container-type: size;
+
+  --lamp: 1px 1px;
+  --lamp-away: -1px -1px;
+
+  /*
+   * Set back and slightly smaller, both of which say the same thing without
+   * saying it: there is less here than in the other boxes. Kept as a variable
+   * so the resting transform is written once — the refusal keyframes below have
+   * to restate it in full.
+   */
+  --doc-rest: translate(-50%, -50%) translateY(calc(var(--doc-lift))) rotate(var(--doc-tilt))
+    scale(0.92);
+  transform: var(--doc-rest);
+
+  /*
+   * THE CARD, MIXED DOWN TOWARD THE BACK OF THE BOX.
+   *
+   * The first version used --docket-card straight, and on screen the docket was
+   * as bright as the envelopes around it — it read as a small white note pinned
+   * in the box, which is the opposite of what §7 wants. Standing further back
+   * is only half of "set back"; the other half is that less light reaches it.
+   *
+   * This is a LIGHTING change, not a colour change, which is why it stays
+   * quiet: the same buff card, seen where the overhang shadows it. The mix is
+   * the same device Envelope.module.css uses for the same purpose, at the same
+   * sort of strength — far enough to be plainly out of the lamp, not so far
+   * that it dissolves into the wood and she cannot see there is anything there
+   * at all. A promise she cannot see is not a promise.
+   */
+  background-color: color-mix(in srgb, var(--doc-card) 62%, var(--wood-950));
+  border-radius: var(--radius-hairline);
+
+  /*
+   * The overhang's shadow falling across it, and no lit edge anywhere. Every
+   * other object on this wall catches the lamp on one edge; this one does not,
+   * because it is not far enough forward to. That single absence is most of
+   * what makes it read as further away without it being drawn smaller than it
+   * honestly is.
+   */
+  box-shadow:
+    inset 0 4px 7px rgba(8, 4, 1, 0.7),
+    inset 0 0 0 1px rgba(8, 4, 1, 0.3),
+    0 1px 2px rgba(8, 4, 1, 0.5);
+}
+
+/*
+ * The ruled boxes nobody has filled in. That is the whole of what a docket
+ * says: there is a form here, and there are no details on it yet. No date and
+ * no name — BRIEF §7 is explicit, and the empty rules are how the object states
+ * that rather than a caption saying so.
+ */
+.docketRule {
+  position: absolute;
+  left: var(--doc-rule-inset);
+  right: var(--doc-rule-inset);
+  height: 1px;
+  background-color: var(--doc-rule);
+  opacity: 0.55;
+}
+
+.docketRuleA {
+  top: var(--doc-rule-top);
+}
+
+.docketRuleB {
+  top: calc(var(--doc-rule-top) + var(--doc-rule-gap));
+}
+
+.docketRuleC {
+  top: calc(var(--doc-rule-top) + var(--doc-rule-gap) * 2);
+  right: calc(var(--doc-rule-inset) + 22%);
+}
+
+/*
+ * THE HANDSTAMP. Struck at an angle and half off the edge, the way a busy
+ * counter clerk cancels a hundred an hour. It is the only mark on the card that
+ * is not a ruled line, and it is what makes the docket read as PROCESSED rather
+ * than as blank card — which is the difference between "this is on its way" and
+ * "this is a piece of paper".
+ */
+.handstamp {
+  position: absolute;
+  left: var(--doc-stamp-x);
+  top: var(--doc-stamp-y);
+  width: var(--doc-stamp-size);
+  aspect-ratio: 1;
+  margin-left: calc(var(--doc-stamp-size) / -2);
+
+  transform: rotate(var(--doc-stamp-angle));
+  opacity: var(--doc-stamp-alpha);
+}
+
+.handstampRing {
+  position: absolute;
+  inset: 0;
+  border: 2px solid var(--docket-stamp);
+  border-radius: var(--radius-round);
+}
+
+/* The bar across the middle of a canceller, where the town name would sit. */
+.handstampBar {
+  position: absolute;
+  inset: 44% 12%;
+  background-color: var(--docket-stamp);
+}
+
+/* ---------------------------------------------------------------------
+ * THE REFUSAL — what the docket does when she taps it.
+ *
+ * BRIEF §7 promises that something is coming, so she is going to tap it.
+ * Repeatedly. On purpose. That tap is not a mistake to be corrected, it is her
+ * checking, and the answer has to be gentle enough that checking again tomorrow
+ * still feels fine.
+ *
+ * So there is no error, no toast and no wording — the same wordless physical
+ * refusal a wrong password gets at the clasp (BRIEF §8.1). The card jolts a
+ * little in its slot as though it caught on something, and settles back exactly
+ * where it was. That is the entire message. A real card in a real box would not
+ * explain itself either.
+ *
+ * These keyframes are the envelope's `refuse` rule, restated for this object's
+ * own resting transform rather than shared with it. They cannot be shared: an
+ * animation that only wrote the nudge would throw away the seeded tilt, the set
+ * back, and the scale for its duration, and the card would visibly jump forward
+ * into the light before it moved. Same feel, own geometry — see the identical
+ * note in Envelope.module.css.
+ * ------------------------------------------------------------------- */
+
+.refusing {
+  animation: docket-refuse var(--dur-slow) var(--ease-standard);
+}
+
+@keyframes docket-refuse {
+  0%,
+  100% {
+    transform: var(--doc-rest);
+  }
+
+  /* Caught. It starts to come, and does not. */
+  22% {
+    transform: translate(-50%, -50%) translateY(calc(var(--doc-lift) + 3%))
+      rotate(calc(var(--doc-tilt) + 0.6deg)) scale(0.92);
+  }
+
+  /* Drops back, slightly past where it was, the way a held thing does. */
+  55% {
+    transform: translate(-50%, -50%) translateY(calc(var(--doc-lift) - 1.2%))
+      rotate(calc(var(--doc-tilt) - 0.4deg)) scale(0.92);
+  }
+}
+
+/*
+ * Reduce Motion does not mean no answer. If this collapsed to nothing she would
+ * tap a docket and get silence, which reads as a broken site rather than as a
+ * promise that has not arrived yet. So the refusal survives; it stops
+ * travelling and becomes a single soft settle in place.
+ */
+@media (prefers-reduced-motion: reduce) {
+  .refusing {
+    animation: docket-refuse-still var(--dur-normal) var(--ease-settle);
+  }
+
+  @keyframes docket-refuse-still {
+    0%,
+    100% {
+      opacity: 1;
+    }
+    40% {
+      opacity: 0.7;
+    }
+  }
+}
+
+/* ===========================================================================
+ * BEING OPENED.
+ *
+ * Steps 5 and 7 of BRIEF §11 — the tie coming off, and then the wrap falling
+ * open — for the three kinds of mail that do not arrive in an envelope.
+ *
+ * ---------------------------------------------------------------------------
+ * TWO NUMBERS, WRITTEN BY HER HAND.
+ *
+ * `--untied` and `--open` each run from 0 to 1, and both are set by
+ * OpeningSequence.tsx directly off the drags she is making — not by a class
+ * that flips once a threshold is crossed. That is the difference between paper
+ * that moves with her finger and paper that plays a clip at her, and it is the
+ * principle the envelope's flap already follows: its rotation is derived from
+ * its handle's travel for exactly this reason.
+ *
+ * BOTH DEFAULT TO 0, so every rule below is inert everywhere the two properties
+ * are never set — which is the wall, the reading glass and the archive drawer.
+ * A pigeonhole does not have to know that opening exists.
+ *
+ * ---------------------------------------------------------------------------
+ * WHY `translate` AND `rotate` RATHER THAN `transform`.
+ *
+ * Several of these elements already carry a `transform` that is doing something
+ * else — the bow is centred with one, the blooms are centred and turned with
+ * one — and a second `transform` would replace it rather than add to it. The
+ * individual properties compose with it instead, which is the whole reason they
+ * exist, and it keeps the opening from having to restate geometry it does not
+ * own.
+ * ========================================================================= */
+
+/* --- she draws the tie off --------------------------------------------- */
+
+.ribbon,
+.bow,
+.band {
+  opacity: calc(1 - var(--untied, 0));
+  /* Drawn away sideways, in the direction she is actually pulling. */
+  translate: calc(var(--untied, 0) * 26%) 0;
+}
+
+/* --- and then the paper falls away ------------------------------------- */
+
+.wrap {
+  opacity: calc(1 - var(--open, 0));
+  translate: 0 calc(var(--open, 0) * 16%);
+  rotate: calc(var(--open, 0) * -3deg);
+}
+
+.sleeve {
+  opacity: calc(1 - var(--open, 0));
+  translate: 0 calc(var(--open, 0) * 30%);
+}
+
+/*
+ * A disc sleeve slides DOWN off the disc rather than falling away from it,
+ * which is what actually happens: she holds the sleeve and draws the disc out
+ * of it, so the paper is the part that stays in her other hand.
+ */
+.discSleeve {
+  opacity: calc(1 - var(--open, 0));
+  translate: 0 calc(var(--open, 0) * 24%);
+}

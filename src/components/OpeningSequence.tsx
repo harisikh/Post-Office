@@ -10,8 +10,11 @@ import {
 } from 'framer-motion';
 
 import type { WallEntry } from '../data/types';
+import { isObjectItem, itemTypeOf } from '../data/types';
 import { envelopeVars } from '../data/envelope';
+import { cassetteVars, discVars, parcelStyle } from '../data/objects';
 import type { OpeningPhase } from './LetterStage';
+import MailObject from './MailObject';
 import StampWheel from './StampWheel';
 import styles from './OpeningSequence.module.css';
 
@@ -51,6 +54,35 @@ import styles from './OpeningSequence.module.css';
  * that simply cannot be opened. The steps stay in the same order and still
  * happen one at a time, so nothing is skipped — it is the same ceremony, made
  * with a different hand.
+ *
+ * ---------------------------------------------------------------------------
+ * FOUR KINDS OF MAIL, ONE CEREMONY.
+ *
+ * BRIEF §5 puts flowers, a cassette and a disc in these pigeonholes alongside
+ * the letters, and §11 gives all four the same eight steps, diverging only at
+ * the last one: "what's inside decides what happens next."
+ *
+ * So this component did not gain a second sequence, and it must not. The five
+ * gestures above are unchanged for every kind of mail, in the same order, on
+ * the same handles, with the same commit thresholds and the same put-back rule.
+ * What is swapped is only WHAT THEY ACT ON:
+ *
+ *   letter   an envelope. Its thread unties, its wax parts, its flap lifts, and
+ *            a page is drawn out of it.
+ *   the rest a wrap that is open at one edge — a florist's cone, a paper sleeve.
+ *            Its band unties, the paper falls open, and an OBJECT is drawn out.
+ *
+ * There is no wax on a wrap, and that is not a step skipped. Wax is poured onto
+ * a flap and a wrap has none; a band around a sleeve is what actually holds one
+ * shut. The untying gesture is the same single gesture either way, so the beat
+ * BRIEF §11 spends on the seal giving way is spent here on the paper falling
+ * open — a consequence of what she just did, which is what step 6 was for.
+ *
+ * The two paper motions are driven CONTINUOUSLY, off the same drag values the
+ * envelope's flap uses, through two custom properties: `--untied` as the band
+ * comes off and `--open` as the wrap falls away. A wrap that snapped open on
+ * commit would be the one place in this ceremony where her hand stopped being
+ * connected to the paper.
  */
 
 /**
@@ -75,6 +107,16 @@ const RISE = 0.62;
 
 interface OpeningSequenceProps {
   entry: WallEntry;
+  /**
+   * What is written on the object inside, once it has been decrypted — the
+   * cassette's handwritten label, the disc sleeve's spine.
+   *
+   * Undefined until the payload arrives, which is correct rather than merely
+   * convenient: on a clasped item it never arrives at all until she has given
+   * it the word, and a label that filled itself in while the clasp was still
+   * shut would be the contents leaking past the lock.
+   */
+  title?: string;
   phase: OpeningPhase;
   /** True once she has asked for the envelope to go back in its slot. */
   leaving: boolean;
@@ -113,6 +155,7 @@ interface OpeningSequenceProps {
 
 export default function OpeningSequence({
   entry,
+  title,
   phase,
   leaving,
   canDraw,
@@ -124,6 +167,17 @@ export default function OpeningSequence({
   onGone,
 }: OpeningSequenceProps) {
   const envelopeRef = useRef<HTMLDivElement>(null);
+
+  /*
+   * WHAT SHE IS ACTUALLY HOLDING.
+   *
+   * `isWrap` is true for the three kinds that arrive in something open at one
+   * edge rather than in a sealed envelope. It is the only branch in this
+   * component, and everything it governs is a matter of what is drawn — never
+   * of which gestures exist, what order they come in, or what commits them.
+   */
+  const type = itemTypeOf(entry);
+  const isWrap = isObjectItem(type);
 
   /*
    * Every travel distance in this component is a fraction of the envelope's
@@ -157,9 +211,15 @@ export default function OpeningSequence({
    * The envelope is landscape, so its measured WIDTH is its long edge — and
    * while it is standing in the slot that long edge is the vertical one. The
    * rise is therefore taken from the width, not the height.
+   *
+   * A WRAP IS NOT FILED ON ITS SIDE, so its long edge is already the vertical
+   * one and the rise comes off its height instead. Getting this wrong does not
+   * look wrong, which is why it is worth stating: it would simply make the lift
+   * on a cassette a third of the distance it should be, and the gesture would
+   * feel like the object was stuck.
    */
-  const rise = size.width * RISE;
-  const threadPull = size.width * RISE;
+  const rise = (isWrap ? size.height : size.width) * RISE;
+  const threadPull = rise;
   const flapPull = size.height * 0.34;
   const drawPull = size.height * 0.52;
 
@@ -184,7 +244,17 @@ export default function OpeningSequence({
    * overshoot at either end of the drag cannot push it past upright.
    */
   const envY = useMotionValue(0);
-  const envRotate = useTransform(envY, [0, -rise], [90, 0]);
+  /*
+   * ONLY AN ENVELOPE TURNS.
+   *
+   * It turns because it is FILED on its short edge, the way mail stands in a
+   * sorting frame, and has to come upright to be held. Nothing else on this
+   * wall is filed that way: a bouquet stands in its box, a sleeve stands in its
+   * box, and turning either of them ninety degrees on the way out would be
+   * rotating an object that was never on its side — which reads not as a
+   * flourish but as a mistake.
+   */
+  const envRotate = useTransform(envY, [0, -rise], [isWrap ? 0 : 90, 0]);
 
   /*
    * ALREADY IN HER HAND, WHEN THE STAGE DID NOT OPEN AT THE BEGINNING.
@@ -231,8 +301,9 @@ export default function OpeningSequence({
     if (element === null || element.offsetWidth === 0) return;
 
     startedInHand.current = false;
-    envY.set(-(element.offsetWidth * RISE));
-  }, [rise, envY]);
+    /* The same edge `rise` is taken from — see the note there. */
+    envY.set(-((isWrap ? element.offsetHeight : element.offsetWidth) * RISE));
+  }, [rise, envY, isWrap]);
 
   /* --- the three handles, each reading its own travel ------------------- */
   const threadX = useMotionValue(0);
@@ -390,6 +461,24 @@ export default function OpeningSequence({
   /* The wrap shortens toward the right as the free end is drawn out. */
   const threadScale = useTransform(threadX, [0, threadPull], [1, 0]);
   const threadFade = useTransform(threadX, [0, threadPull * 0.8, threadPull], [1, 1, 0]);
+
+  /*
+   * THE SAME TWO DRAGS, HANDED TO A WRAP AS PLAIN NUMBERS.
+   *
+   * A wrap has no flap to hinge and no twine element of its own out here — its
+   * band and its paper are drawn by MailObject, which is also what draws them
+   * on the wall. So instead of animating elements, these two publish how far
+   * through each gesture she is, as custom properties, and the wrap's own
+   * stylesheet spends them.
+   *
+   * That indirection is what keeps one object in one place. The alternative was
+   * a second copy of a bouquet's paper living in this file for the hand-sized
+   * case, which is precisely the duplication src/data/objects.ts exists to
+   * prevent — and it would have been the copy that drifted, because it is the
+   * one that moves.
+   */
+  const untied = useTransform(threadX, [0, threadPull], [0, 1]);
+  const opened = useTransform(flapY, [0, -flapPull], [0, 1]);
   /*
    * Stops short of flat. A folded-back flap keeps some spring in it — creased
    * card never lies down completely — and the last few degrees are also what
@@ -451,6 +540,23 @@ export default function OpeningSequence({
    */
   const tied = phase === 'lift' || phase === 'clasp' || phase === 'thread';
 
+  /**
+   * The wrap's own seeded variables, or nothing at all for an envelope.
+   *
+   * A parcel's are computed by the same call that produces its blooms, and only
+   * the variable half is wanted here — the bunch itself is drawn by MailObject
+   * further down, from its own call. Both calls are pure functions of one seed,
+   * so they cannot disagree; what would disagree is two lists of flowers.
+   */
+  const wrapVars: Record<string, string> =
+    type === 'bouquet'
+      ? parcelStyle(entry.seed).vars
+      : type === 'tape'
+        ? cassetteVars(entry.seed)
+        : type === 'disc'
+          ? discVars(entry.seed)
+          : {};
+
   return (
     <motion.div
       className={styles.hand}
@@ -464,7 +570,16 @@ export default function OpeningSequence({
        * those variables would be invisible to it, and the machine would be
        * built for an average envelope and meet the real one somewhere near.
        */
-      style={envelopeVars(entry.seed) as CSSProperties}
+      /*
+       * The envelope's variables are spread FIRST and unconditionally, even for
+       * a bouquet, and that is not laziness. Two things in this subtree need
+       * them regardless of what kind of mail it is: the stamp-wheel sizes its
+       * bed against --env-width, and the brass clasp is drawn from the
+       * --env-clasp-* set. A wrap's own variables then land on top, overriding
+       * the handful they share — --tie-x and --tie-y, which is where the
+       * untying handle goes.
+       */
+      style={{ ...envelopeVars(entry.seed), ...wrapVars } as CSSProperties}
     >
       {/* ----------------------------------------------------------------
         WHAT SHE IS HOLDING — and only that.
@@ -490,7 +605,14 @@ export default function OpeningSequence({
       >
         <motion.div
           ref={envelopeRef}
-          className={styles.envelope}
+          /*
+           * The wrap classes set only two things: how wide the object is in her
+           * hand, and its proportion. Everything else on this element — the
+           * drag, the position in the slot, the perspective, the container
+           * query — is the same for all four kinds of mail, which is why they
+           * are modifiers rather than a second element.
+           */
+          className={`${styles.envelope}${isWrap ? ` ${styles.wrapHost} ${styles[type]}` : ''}`}
           /*
            * `y` and `rotate` are MotionValues and belong to Framer's own style
            * type. Nothing else is set here any more — the custom properties moved
@@ -506,6 +628,34 @@ export default function OpeningSequence({
           dragMomentum={false}
           onDragEnd={onEnvelopeDragEnd}
         >
+          {/* ----------------------------------------------------------------
+            A WRAP, AND WHAT IS STANDING IN IT.
+
+            The whole object — the paper, its band, and the flowers or the
+            cassette or the disc inside — comes from MailObject, which is the
+            same component and the same stylesheet that drew it in the
+            pigeonhole she took it out of. Not a hand-sized copy of it: the same
+            one, at a different size. That is the entire reason the wrap
+            silhouettes are described in src/data/objects.ts rather than here.
+
+            The two custom properties are how her hand reaches it. `--untied`
+            runs 0 to 1 as she draws the band off and `--open` runs 0 to 1 as
+            the paper falls away, both taken continuously off the same drags the
+            envelope's thread and flap use — so the paper moves with her finger
+            rather than snapping when a threshold is crossed.
+          ---------------------------------------------------------------- */}
+          {isWrap && (
+            <motion.div
+              className={styles.wrapLayer}
+              style={{ '--untied': untied, '--open': opened } as CSSProperties}
+              aria-hidden="true"
+            >
+              <MailObject entry={entry} detail title={title} contents={phase !== 'inHand'} />
+            </motion.div>
+          )}
+
+          {!isWrap && (
+            <>
           {/* The dark opening along the top edge, seen once the flap is up. */}
           <span className={styles.mouth} aria-hidden="true" />
 
@@ -601,6 +751,8 @@ export default function OpeningSequence({
               {entry.hint}
             </span>
           )}
+            </>
+          )}
 
           {/* ----------------------------------------------------------------
             THE TWINE — wound round the envelope, knot resting on the front.
@@ -613,13 +765,21 @@ export default function OpeningSequence({
           ---------------------------------------------------------------- */}
           {tied && (
             <>
-              <motion.span
-                className={styles.twineClip}
-                style={{ opacity: threadFade }}
-                aria-hidden="true"
-              >
-                <motion.span className={styles.twineBand} style={{ scaleX: threadScale }} />
-              </motion.span>
+              {/*
+                The drawn twine belongs to the envelope alone. A wrap's band is
+                part of the wrap and is drawn by MailObject above, along with
+                the knot on it — which is why this half is conditional and the
+                HANDLE below is not. One gesture, one handle, four fastenings.
+              */}
+              {!isWrap && (
+                <motion.span
+                  className={styles.twineClip}
+                  style={{ opacity: threadFade }}
+                  aria-hidden="true"
+                >
+                  <motion.span className={styles.twineBand} style={{ scaleX: threadScale }} />
+                </motion.span>
+              )}
 
               <motion.span
                 className={styles.threadEnd}
@@ -633,10 +793,12 @@ export default function OpeningSequence({
                 onDragEnd={onThreadDragEnd}
                 role="button"
                 tabIndex={phase === 'thread' ? 0 : -1}
-                aria-label="Pull the thread"
+                aria-label={isWrap ? 'Untie the band' : 'Pull the thread'}
                 onKeyDown={(event) => onHandleKey(event, finishThread)}
               >
-                <span className={styles.threadKnot} aria-hidden="true" />
+                {/* The visible knot, on an envelope only. A wrap already has
+                    one of its own, drawn where its band is tied. */}
+                {!isWrap && <span className={styles.threadKnot} aria-hidden="true" />}
               </motion.span>
             </>
           )}

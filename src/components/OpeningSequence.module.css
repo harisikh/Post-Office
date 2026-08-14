@@ -105,12 +105,13 @@
   pointer-events: auto;
   /* The seeded size variation, applied to the long edge exactly as on the
    * wall — the same envelope is the same fraction of its space in both. */
-  width: calc(var(--env-w) * var(--env-width));
+  --hand-w: calc(var(--env-w) * var(--env-width));
+  width: var(--hand-w);
   aspect-ratio: 1.4;
   z-index: 2;
 
   /* Centred with a margin, because Framer Motion owns `transform`. */
-  margin-left: calc(var(--env-w) * var(--env-width) / -2);
+  margin-left: calc(var(--hand-w) / -2);
 
   /*
    * The envelope measures itself, so the writing on the front can be sized as a
@@ -177,6 +178,77 @@
 
 .envelope:active {
   cursor: grabbing;
+}
+
+/* ---------------------------------------------------------------------
+ * A WRAP IN HER HAND — a bouquet, a cassette in its sleeve, a disc in its
+ * sleeve.
+ *
+ * These four rules are the entire difference between holding an envelope and
+ * holding anything else. Everything above — where it sits in the slot, the
+ * drag, the perspective, the container query, the grab cursor — is shared,
+ * because it is the same hand doing the same thing.
+ *
+ * WHAT THEY SET IS SIZE AND PROPORTION, and only that. Each object is the real
+ * shape of the real thing: a cassette is 100 by 64 millimetres, a CD sleeve is
+ * square, a wrapped bunch is taller than it is wide. They are sized relative to
+ * the envelope's own hand size so that a cassette is plainly SMALLER than a
+ * letter in the same hand, which is true and is most of what makes the four
+ * objects feel like four different things rather than one thing re-skinned.
+ * ------------------------------------------------------------------- */
+
+.wrapHost {
+  /* No fold pattern to preserve and no flap to hinge, so the 3D context the
+   * envelope needs is simply not wanted here. */
+  perspective: none;
+  transform-style: flat;
+
+  /*
+   * AND NO PAPER OF ITS OWN.
+   *
+   * .envelope paints the back panel of an envelope — a sheet of --env-fold-base
+   * with a lit top edge and a dropped shadow. For a letter that IS the object.
+   * For a wrap it is a large tan rectangle sitting behind the bouquet, which is
+   * exactly what it looked like: the cassette appeared to be lying on a sheet of
+   * cardboard the size of an envelope.
+   *
+   * The wrap draws its own paper, at its own shape, in MailObject.module.css.
+   * This element is only the box that positions and drags it.
+   */
+  background-color: transparent;
+  box-shadow: none;
+}
+
+.bouquet {
+  --hand-w: calc(var(--env-w) * 0.58);
+  /* Taller than wide: the paper cone plus the blooms standing above it. */
+  aspect-ratio: 0.74;
+}
+
+.tape {
+  --hand-w: calc(var(--env-w) * 0.72);
+  /* 100mm by 64mm, which is what a compact cassette is. */
+  aspect-ratio: 1.56;
+}
+
+.disc {
+  --hand-w: calc(var(--env-w) * 0.66);
+  aspect-ratio: 1;
+}
+
+/*
+ * The layer the two gesture values are written onto.
+ *
+ * A plain box at inset 0 whose only job is to carry `--untied` and `--open`
+ * down to the wrap's own stylesheet. It exists rather than the values being
+ * written on .envelope because Framer Motion owns that element's `style`
+ * entirely — `y` and `rotate` are MotionValues on it — and custom properties
+ * set there would be rewritten on every frame of the lift.
+ */
+.wrapLayer {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
 }
 
 /* ---------------------------------------------------------------------
@@ -541,6 +613,26 @@
 }
 
 /*
+ * ON A WRAP, THE CLASP IS ON THE TIE.
+ *
+ * The envelope's clasp position is solved from the flap's own crease, because
+ * BRIEF §8.1 asks for a clasp "threaded through the flap" and a crease is the
+ * only line on an envelope a fastening could pass through. A wrap has no
+ * crease, so that solution has nothing to hold on to — and left alone it would
+ * put the brass somewhere in the middle of a bouquet.
+ *
+ * What a wrap does have is a band, and a band is exactly the sort of thing a
+ * clasp is threaded onto. So it sits on the tie, at the same seeded position
+ * the untying handle uses, keeping its own small skew because a stamped part in
+ * a punched slot is never quite square.
+ */
+.wrapHost .clasp {
+  left: var(--tie-x);
+  top: var(--tie-y);
+  transform: translate(-50%, -50%) rotate(var(--env-clasp-skew));
+}
+
+/*
  * The punched slot the tongue drops into. Dark, because it is a hole through
  * brass onto the shadow under it — and it is only fully visible once the tongue
  * has swung clear, which is most of what makes the release read as a release
@@ -825,9 +917,16 @@
  */
 .threadEnd {
   position: absolute;
-  left: var(--env-twine-knot);
-  /* On the twine, near the bottom of its bow, which is where the string is. */
-  top: calc(var(--env-twine-y) + var(--env-twine-sag) * 0.8);
+  /*
+   * ON WHATEVER IS TYING THIS PARTICULAR THING SHUT.
+   *
+   * --tie-x and --tie-y are published by every wrap in the project — the
+   * envelope's twine knot, a bouquet's bow, a sleeve's band — so one handle
+   * lands correctly on all four without this file knowing which it is looking
+   * at. See the notes in src/data/envelope.ts and src/data/objects.ts.
+   */
+  left: var(--tie-x);
+  top: var(--tie-y);
   z-index: 12;
 
   /* A finger is about 44px. The twine is thin; its target must not be. */
@@ -886,6 +985,17 @@
 .flapHandle {
   inset: 0 0 auto 0;
   height: var(--env-flap);
+}
+
+/*
+ * On a wrap there is no flap, so the target is the PAPER — the whole lower part
+ * of the object, which is the part that is actually going to fall away. Putting
+ * her finger on the flowers to open the paper would be the wrong place to take
+ * hold of it, and on a sleeve there is nothing up there but the cassette.
+ */
+.wrapHost .flapHandle {
+  inset: auto 0 0 0;
+  height: 62%;
 }
 
 /*

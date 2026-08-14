@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
+    "placeholders": "node tools/make-placeholders.mjs",
     "seal": "node tools/seal.mjs",
     "build:wall": "node tools/build-wall.mjs",
     "publish": "node tools/seal.mjs && node tools/build-wall.mjs",

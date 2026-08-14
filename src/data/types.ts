@@ -40,14 +40,122 @@
  */
 export type LetterCategory = 'heart';
 
+/* ---------------------------------------------------------------------------
+ * WHAT KIND OF MAIL THIS IS.
+ *
+ * BRIEF §5: the wall holds items, not only letters. Four kinds of real mail,
+ * plus the docket card that stands in for one that has not been posted yet.
+ *
+ *   letter      paper and ink, paginated, read in the hand
+ *   bouquet     flowers, wrapped as a parcel, looked at rather than read
+ *   tape        a cassette, taken out of its envelope and held
+ *   disc        a CD in a paper sleeve, likewise
+ *   in-transit  a postal docket. Nothing inside it, and nothing to open.
+ *
+ * ABSENT MEANS 'letter', EVERYWHERE. Every entry written before this field
+ * existed is a letter, and a manifest of a dozen letters should not have to be
+ * edited a dozen times to say what it already said by omission. `itemTypeOf`
+ * below is the only place that default is applied, so there is one answer to
+ * "what kind is this" rather than one per component.
+ * ------------------------------------------------------------------------- */
+
+export type ItemType = 'letter' | 'bouquet' | 'tape' | 'disc' | 'in-transit';
+
+/**
+ * The three kinds that arrive as an object out of a wrapping, rather than as
+ * words. Useful because the opening sequence treats all three identically and
+ * only the last beat differs.
+ */
+export type ObjectType = 'bouquet' | 'tape' | 'disc';
+
+/**
+ * WHAT AN ASSET IS, IN THE PRIVATE MANIFEST.
+ *
+ * The author writes a filename and what kind of thing it is; tools/seal.mjs
+ * does the rest — reads the bytes out of content/assets/, checks them against
+ * the size ceiling for that kind, and base64s them INSIDE the sealed payload
+ * (BRIEF §9). Nothing about an asset is ever served from a path.
+ */
+export interface ManifestAsset {
+  /** Which size ceiling applies, and how the browser will decode it. */
+  kind: 'audio' | 'video' | 'image';
+  /** Filename inside content/assets/. Never a URL, and never a path outside it. */
+  file: string;
+  /**
+   * True while this is one of the obviously-fake files tools/make-placeholders.mjs
+   * generated, rather than the real thing.
+   *
+   * It exists so that "which of these am I still owing her?" is a question the
+   * manifest answers by itself rather than one I have to reconstruct from
+   * memory a year in. `npm run seal` prints every item still carrying one, and
+   * `npm run preflight` warns about them, so they cannot go quiet.
+   */
+  placeholder?: boolean;
+}
+
+/**
+ * One asset as it exists inside a DECRYPTED payload, in her browser.
+ *
+ * `data` is the file's bytes, base64. There is no URL variant and there is not
+ * going to be one: an unlisted URL puts the most personal thing on the wall on
+ * somebody else's server, outside the encryption, alive only as long as that
+ * host is — and a second code path is a path that is untested six months from
+ * now. Everything is inline, under the ceilings in tools/seal.mjs.
+ */
+export interface SealedAsset {
+  kind: 'audio' | 'video' | 'image';
+  /** The exact MIME type to hand a Blob, e.g. "video/mp4". */
+  mime: string;
+  /** The original filename, for nothing but debugging. Never displayed. */
+  name: string;
+  /** The file, base64. */
+  data: string;
+}
+
+/**
+ * A decrypted payload: everything that was sealed inside one piece of mail.
+ *
+ * This is what src/data/letterBody.ts hands back, and it replaces the bare
+ * string it used to return. A letter is a body; a tape is a title and an audio
+ * file; a bouquet may be nothing but a line. One shape covers all four, and
+ * every field but `body` is optional because most items have most of them
+ * empty.
+ */
+export interface SealedPayload {
+  /** The markdown exactly as authored, page markers and all. May be empty. */
+  body: string;
+  /**
+   * What is written on the object itself — the cassette's handwritten label,
+   * the disc sleeve's spine (BRIEF §5.3, §14).
+   *
+   * Deliberately INSIDE the encryption rather than in wall.json. On the wall
+   * she is looking at the envelope the tape arrived in, not at the tape, so
+   * this is not needed to draw a pigeonhole — and what is written on a tape is
+   * as much the content of that tape as a letter's words are the content of the
+   * letter. Publishing it would be handing over the one line the object has.
+   */
+  title?: string;
+  assets: SealedAsset[];
+}
+
 /**
  * One entry in content/manifest.source.json. This type is documentation of the
  * private file's shape — nothing in src/ reads one, because nothing in src/
  * ever sees one.
  */
 export interface ManifestEntry {
-  /** Stable, readable identifier. Also the filename stem in content/letters/. */
-  id: string;
+  /**
+   * Stable, readable identifier. Also the filename stem in content/letters/.
+   *
+   * Absent on an in-transit docket, which is the one entry with nothing to
+   * name: BRIEF §16 says such an entry "carries nothing beyond `itemType` and
+   * `slot`", and an id would be a name for a thing that does not exist yet.
+   */
+  id?: string;
+  /**
+   * What kind of mail this is. Absent means 'letter' — see ItemType above.
+   */
+  itemType?: ItemType;
   /** 'heart' for a Heart Letter, absent for an ordinary one. */
   category?: LetterCategory;
   /** Pigeonhole number on the wall, 1–120. */
@@ -55,10 +163,20 @@ export interface ManifestEntry {
   /**
    * Random UUID naming the sealed payload in public/sealed/, and the item's
    * only public name. Minted once by tools/seal.mjs and never changed.
+   *
+   * Absent on an in-transit docket. There is no payload, so there is no file to
+   * name — a docket with a blob would be a promise pointing at an empty box.
    */
-  blob: string;
+  blob?: string;
   /** 16 hex characters of per-envelope randomness. Also minted by seal.mjs. */
-  seed: string;
+  seed?: string;
+  /**
+   * What is written on the object inside — a cassette's handwritten label, a
+   * disc sleeve's spine. Required for `tape` and `disc`, meaningless otherwise.
+   *
+   * It is sealed into the payload rather than published; see SealedPayload.
+   */
+  title?: string;
   /** The situation written on the face of the envelope (BRIEF §5.1). */
   label?: string;
   /**
@@ -86,11 +204,31 @@ export interface ManifestEntry {
    * she does not need the password to know a hint is there (BRIEF §8.1).
    */
   hint?: string;
-  envelope: string;
-  paper: string;
-  handwriting: string;
-  pages: number;
-  assets?: string[];
+  /**
+   * THE PACKAGING, not the contents — and that is why all four real types
+   * carry these three even though only a letter has "handwriting" in the
+   * obvious sense.
+   *
+   * A tape and a disc arrive in an envelope (BRIEF §5.3), so an envelope
+   * palette is exactly the right thing for them to name. A bouquet arrives as a
+   * wrapped parcel, and the same palette names its wrapping paper and its
+   * ribbon. One set of fields describes how every real item is packaged, which
+   * is why tools/build-wall.mjs did not need a second packer.
+   *
+   * Absent on an in-transit docket, which has no packaging.
+   */
+  envelope?: string;
+  paper?: string;
+  handwriting?: string;
+  pages?: number;
+  /**
+   * Collectibles, sealed inside the payload (BRIEF §9).
+   *
+   * This used to be `string[]` — a list of names for files that did not exist
+   * anywhere. It is now the real thing: a filename in content/assets/, what
+   * kind it is, and whether it is still a placeholder.
+   */
+  assets?: ManifestAsset[];
   /** Series id. Absent for standalone letters. Never published. */
   series?: string;
   /** Position within the series, 1-based. */
@@ -101,11 +239,40 @@ export interface ManifestEntry {
  * What public/wall.json actually contains.
  */
 export interface WallEntry {
-  /** The item's public name: the UUID of its sealed payload. */
-  blob: string;
+  /**
+   * The item's public name: the UUID of its sealed payload.
+   *
+   * OPTIONAL, AND ONLY BECAUSE OF THE DOCKET. Every real item has one. An
+   * in-transit card has no payload and therefore no name, and the four places
+   * that reach for a blob — the wall's read check, the room's visible map, the
+   * drawer's index and the stage's key — each guard for it rather than being
+   * handed an invented one. A fake UUID would have been less code and a lie:
+   * it would name a file in public/sealed/ that is not there, and every check
+   * in tools/preflight.mjs would have had to learn to forgive it.
+   */
+  blob?: string;
   /** Pigeonhole number, 1–120. */
   slot: number;
-  /** Opaque style token — see `unpackStyle` in src/data/envelope.ts. */
+  /**
+   * What kind of mail stands in this pigeonhole. Absent means 'letter'.
+   *
+   * PUBLISHED DELIBERATELY. The browser cannot draw a wall without it — a
+   * cassette and a bouquet are not envelope-shaped, and the whole of BRIEF §5's
+   * "all four are mail" rests on her being able to tell them apart at a glance.
+   * It is also not a secret under BRIEF §8, which narrowed what is protected to
+   * one thing: what is written or recorded INSIDE a piece of mail. That slot 33
+   * holds a tape is the same class of fact as that slot 12 holds an envelope,
+   * and she is meant to see both.
+   */
+  itemType?: ItemType;
+  /**
+   * Opaque style token — see `unpackStyle` in src/data/envelope.ts.
+   *
+   * On an in-transit docket the three leading style digits are zeroes, because
+   * a docket has no palette, no paper and no hand. The random half is real and
+   * is what makes one card sit differently in its box from the next. One token
+   * format for everything on the wall, and one unpacker.
+   */
   seed: string;
   /**
    * The situation written on the face, where there is one.
@@ -167,4 +334,28 @@ export interface WallEntry {
    * Present only on protected items, and never anything but a length.
    */
   wheels?: number;
+}
+
+/**
+ * What kind of mail an entry is, with the default applied.
+ *
+ * THE ONLY PLACE `itemType ?? 'letter'` IS WRITTEN. Every component that draws,
+ * opens, files or describes a piece of mail asks this rather than reading the
+ * field, so a manifest entry from before the field existed is a letter in all
+ * of them at once — and if the default ever has to change, it changes here and
+ * nowhere else.
+ */
+export function itemTypeOf(entry: Pick<WallEntry, 'itemType'> | undefined): ItemType {
+  return entry?.itemType ?? 'letter';
+}
+
+/**
+ * True for the three types that come out of a wrapping as an OBJECT — flowers,
+ * a cassette, a disc — rather than as words on a page.
+ *
+ * They share every gesture of the opening (BRIEF §11) and diverge only at the
+ * last beat, which is what this predicate is for.
+ */
+export function isObjectItem(type: ItemType): type is ObjectType {
+  return type === 'bouquet' || type === 'tape' || type === 'disc';
 }

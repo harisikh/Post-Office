@@ -36,14 +36,26 @@
  * other. What is different happens after the tap, at the clasp itself — see
  * OpeningSequence.tsx.
  *
- * In-transit is not here yet. It arrives with `itemType` in the manifest and
- * belongs to the phase that builds the docket card; this file is where it will
- * land when it does.
+ * ---------------------------------------------------------------------------
+ * IN-TRANSIT HAS ARRIVED, AND IT IS NOT A KIND OF 'READY'.
+ *
+ * The previous version of this note said in-transit would land here with
+ * `itemType`, and this is that session. It is its own state rather than a flag
+ * on Available, because everything about it is different in the one way this
+ * file exists to record: there is nothing inside it. A tap does not open it, it
+ * does not decrypt, it never reaches the archive, and it has no blob at all.
+ *
+ * BRIEF §2 is unusually blunt about what this state means and it is worth
+ * repeating where the code is: an in-transit card is a promise, not set
+ * dressing. Every one of them has to become a real item eventually. The
+ * mechanism for that is deliberately the smallest one available — edit the
+ * entry in the manifest and re-publish; see the note in tools/build-wall.mjs.
  */
 
 import type { WallEntry } from './types';
+import { itemTypeOf } from './types';
 
-export type SlotState = 'empty' | 'ready' | 'read';
+export type SlotState = 'empty' | 'in-transit' | 'ready' | 'read';
 
 export interface SlotContext {
   /** The item published into this slot, or undefined if the slot is bare. */
@@ -59,15 +71,27 @@ export interface SlotContext {
 }
 
 export function deriveSlotState({ entry, isRead = false }: SlotContext): SlotState {
-  /*
-   * Read is checked before anything else. An opened item leaves the wall even
-   * though its manifest entry is still published — the entry is how we know the
-   * pigeonhole once held something, which is what makes a Read pigeonhole
-   * different from one that was always bare.
-   */
-  if (entry !== undefined && isRead) return 'read';
-
   if (entry === undefined) return 'empty';
+
+  /*
+   * Checked before `isRead`, and it cannot be the other way round.
+   *
+   * A docket has no blob, so it can never be in her opened history and the read
+   * check could not fire for it today. But "could not fire today" is the kind of
+   * reasoning that quietly stops being true — and the failure it would produce
+   * is a promise silently rewriting itself as a spent pigeonhole. Ordering it
+   * first means an in-transit card is an in-transit card no matter what else is
+   * known about the slot.
+   */
+  if (itemTypeOf(entry) === 'in-transit') return 'in-transit';
+
+  /*
+   * An opened item leaves the wall even though its manifest entry is still
+   * published — the entry is how we know the pigeonhole once held something,
+   * which is what makes a Read pigeonhole different from one that was always
+   * bare.
+   */
+  if (isRead) return 'read';
 
   return 'ready';
 }

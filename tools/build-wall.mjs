@@ -185,6 +185,30 @@ const HAND_CODES = ['upright', 'slanted'];
  * hashing the id. Hashing the id would put a function OF THE ID in the one file
  * the id was removed from.
  */
+/** BRIEF §16. Absent means 'letter'; see itemTypeOf in src/data/types.ts. */
+const typeOf = (entry) => entry.itemType ?? 'letter';
+
+/**
+ * A DOCKET'S TOKEN — the same shape as everything else's, with nothing in the
+ * style half of it.
+ *
+ * An in-transit card has no palette, no paper and no hand, because it is not
+ * stationery: it is a printed form. But it still has to be the SAME card every
+ * time she visits — sitting at the same angle, stamped in the same place — and
+ * that is what the random half is for.
+ *
+ * So it publishes three zeroes and then its randomness, in exactly the layout
+ * `unpackStyle` in src/data/envelope.ts already reads. One token format on the
+ * wall and one unpacker, rather than a second shape that every consumer would
+ * have to test for before it could draw anything.
+ */
+function packDocket(entry) {
+  if (typeof entry.seed !== 'string' || !/^[0-9a-f]{16}$/.test(entry.seed)) {
+    throw new Error(`the docket in slot ${entry.slot}: missing seed — run "npm run seal" first`);
+  }
+  return `000${entry.seed}`;
+}
+
 function packStyle(entry) {
   const palette = PALETTE_CODES.indexOf(entry.envelope);
   const paper = PAPER_CODES.indexOf(entry.paper);
@@ -318,7 +342,45 @@ async function main() {
    */
   const wallEntries = manifest
     .map((entry) => {
+      const type = typeOf(entry);
+
+      /*
+       * THE DOCKET PUBLISHES THREE FIELDS AND NOTHING ELSE (BRIEF §7, §16).
+       *
+       * No blob, because there is no sealed payload for one to name. No label
+       * and no hint, because §7 gives a card no date and no name — an
+       * in-transit card that said what was coming would stop being a promise
+       * and start being a spoiler.
+       *
+       * TURNING ONE INTO A REAL ITEM IS AN EDIT TO ONE ENTRY. Change
+       * "in-transit" to the kind it turned out to be, add an id, a label and
+       * the three packaging fields, write the body into content/letters/, and
+       * run "npm run publish". seal.mjs mints the blob, keeps the seed that
+       * card already had, and the pigeonhole she has walked past for four
+       * months quietly has something in it. Nothing else in the manifest moves,
+       * and the promise is kept in the same slot it was made in.
+       */
+      if (type === 'in-transit') {
+        return { slot: entry.slot, itemType: 'in-transit', seed: packDocket(entry) };
+      }
+
       const published = { blob: entry.blob, slot: entry.slot, seed: packStyle(entry) };
+
+      /*
+       * PUBLISHED DELIBERATELY, and only when it is not the default.
+       *
+       * The browser cannot draw this wall without knowing what is standing in
+       * each box — a cassette and a bouquet are not envelope-shaped, and the
+       * whole of BRIEF §5 rests on her telling them apart at a glance. It is
+       * also not a secret: §8 narrowed what is protected to one thing, which is
+       * what is written or recorded INSIDE a piece of mail. That slot 33 holds
+       * a tape is the same class of fact as that slot 12 holds an envelope.
+       *
+       * Omitted for letters so that the twelve entries written before this
+       * field existed publish byte-for-byte what they published yesterday —
+       * absent means 'letter' on the reading side too.
+       */
+      if (type !== 'letter') published.itemType = type;
 
       if (typeof entry.label === 'string') published.label = entry.label;
       if (entry.category === 'heart') published.heart = true;
@@ -380,6 +442,7 @@ async function main() {
     'blob',
     'slot',
     'seed',
+    'itemType',
     'label',
     'heart',
     'protected',
@@ -428,8 +491,12 @@ async function main() {
   const swept = await sweepForPasswords(manifest);
 
   const clasped = wallEntries.filter((entry) => entry.protected === true).length;
+  const dockets = wallEntries.filter((entry) => entry.itemType === 'in-transit').length;
 
-  console.log(`[build-wall] wall.json: ${wallEntries.length} envelopes on the wall`);
+  console.log(
+    `[build-wall] wall.json: ${wallEntries.length - dockets} piece(s) of mail and ` +
+      `${dockets} in-transit docket(s)`,
+  );
   console.log(`[build-wall] ${clasped} of them clasped, each with a published hint`);
   console.log(
     swept === 0

@@ -92,7 +92,116 @@ const root = path.resolve(here, '..');
 
 const SOURCE_MANIFEST = path.join(root, 'content/manifest.source.json');
 const SOURCE_LETTERS_DIR = path.join(root, 'content/letters');
+const SOURCE_ASSETS_DIR = path.join(root, 'content/assets');
 const OUT_SEALED_DIR = path.join(root, 'public/sealed');
+
+/* ---------------------------------------------------------------------------
+ * THE ASSET PIPELINE (BRIEF §9).
+ *
+ * An image sitting at a guessable path is an unlocked letter, whether or not
+ * the letter itself required a password. So every collectible — a polaroid, a
+ * voice note, a video of me — is read off disk here, base64'd, and sealed
+ * INSIDE the encrypted payload. Nothing is ever served from a path.
+ *
+ * ---------------------------------------------------------------------------
+ * IT IS ALL INLINE. THERE IS NO HOSTED-URL PATH AND THERE WILL NOT BE ONE.
+ *
+ * An earlier draft of §9 said video was too large to inline and that the URL
+ * should be encrypted instead, with the file hosted unlisted. That has been
+ * removed from the brief rather than merely left unbuilt, for two reasons:
+ *
+ *   · an unlisted URL puts the most personal item on this wall on somebody
+ *     else's server, outside the encryption, and alive only for as long as that
+ *     host is. "Unlisted" is not a protection model, it is a hope.
+ *   · two code paths means one of them is the untested one in six months. The
+ *     rarely-used branch is always the broken branch.
+ *
+ * ---------------------------------------------------------------------------
+ * THE CEILINGS, AND WHY THERE HAS TO BE ONE.
+ *
+ * Inline means her phone holds the whole thing in memory before any of it
+ * plays: the padded plaintext, then the JSON string, then the base64 inside it,
+ * then the decoded bytes, then the Blob. A file that is comfortable on a laptop
+ * is four or five copies of itself on an iPhone.
+ *
+ * 15MB of video is roughly sixty to ninety seconds at a sensible phone bitrate,
+ * which is what these actually are. Above that the ceiling FAILS THE BUILD
+ * rather than warning, because a warning at seal time is a warning nobody reads
+ * and the failure it prevents happens on her phone, months later, once.
+ */
+const MEBIBYTE = 1024 * 1024;
+
+const CEILINGS = {
+  audio: 5 * MEBIBYTE,
+  video: 15 * MEBIBYTE,
+  image: 3 * MEBIBYTE,
+};
+
+/**
+ * WHAT SAFARI ON AN IPHONE WILL ACTUALLY PLAY.
+ *
+ * The only browser that matters here (BRIEF §4), and it is fussier than the
+ * others in ways that are silent: an unsupported file does not error, it simply
+ * never plays, which on a page with no error text at all (BRIEF §8.1) would be
+ * indistinguishable from a tape that refuses to open.
+ *
+ * So this is an ALLOWLIST and anything not on it fails the build by name. The
+ * three at the top of each list are the ones to use; the rest are accepted
+ * because a file that already exists in one of them is not worth re-encoding.
+ *
+ * DELIBERATELY ABSENT, and each one is a real trap:
+ *
+ *   .ogg / .opus  Opus in an Ogg container has never played in Safari on iOS.
+ *                 (Opus inside a CAF container does, which is exactly the kind
+ *                 of distinction that produces a silent failure.)
+ *   .webm         VP8/VP9 in WebM. Recent iOS has partial support and it is not
+ *                 something to bet a gift on.
+ *   .avi / .mkv   not containers Safari opens at all.
+ *   .flac         plays, but is lossless and will hit the audio ceiling after
+ *                 about thirty seconds. Use AAC.
+ *   .heic         plays in Safari and nowhere else, which matters the day I
+ *                 want to check a blob on a laptop.
+ */
+const FORMATS = {
+  audio: {
+    '.m4a': 'audio/mp4',
+    '.mp3': 'audio/mpeg',
+    '.aac': 'audio/aac',
+    '.wav': 'audio/wav',
+  },
+  video: {
+    '.mp4': 'video/mp4',
+    '.m4v': 'video/x-m4v',
+    '.mov': 'video/quicktime',
+  },
+  image: {
+    '.jpg': 'image/jpeg',
+    '.jpeg': 'image/jpeg',
+    '.png': 'image/png',
+    '.webp': 'image/webp',
+    '.gif': 'image/gif',
+  },
+};
+
+/** The one-line recipe printed with any failure, so the fix is to hand. */
+const RECIPES = {
+  audio: 'ffmpeg -i IN -c:a aac -b:a 96k -ac 1 OUT.m4a',
+  video:
+    'ffmpeg -i IN -vf "scale=-2:720" -c:v libx264 -profile:v high -crf 26 ' +
+    '-c:a aac -b:a 96k -movflags +faststart OUT.mp4',
+  image: 'ffmpeg -i IN -vf "scale=1600:-2" -q:v 4 OUT.jpg',
+};
+
+/**
+ * A size a person can read at a glance.
+ *
+ * Adaptive, because this prints both letters and videos and one scale cannot
+ * serve both: a run of twelve letters reported as "0.0MB, 0.0MB, 0.0MB" says
+ * nothing at all, and a 15MB video reported in kilobytes is a number nobody
+ * parses. Under a megabyte it is KB; above it, MB.
+ */
+const MB = (bytes) =>
+  bytes < MEBIBYTE ? `${Math.round(bytes / 1024)}KB` : `${(bytes / MEBIBYTE).toFixed(1)}MB`;
 
 /**
  * The payload format version, carried inside the encrypted JSON, and the blob
@@ -123,8 +232,34 @@ const PAYLOAD_VERSION = 2;
  * number of other things sharing it — fine-grained buckets would put a 210KB
  * letter in a bucket of its own, which is a unique size, which is the exact
  * thing padding is for.
+ *
+ * ---------------------------------------------------------------------------
+ * THE LADDER CHANGES SHAPE ONCE ASSETS ARE INVOLVED, AND IT HAS TO.
+ *
+ * The 4x growth below is right for text: a letter is a few kilobytes, the
+ * buckets are tiny, and quadrupling costs nothing. Carried on past a megabyte
+ * it becomes absurd — a 20MB payload would round up to 64MB, and she would
+ * download 44MB of the letter 'A' to watch a one-minute video.
+ *
+ * So above a megabyte the ladder goes LINEAR, in 4MB steps. Padding overhead is
+ * then bounded at 4MB no matter how large the item is, and the buckets are
+ * still coarse enough to be worth having: a blob at this size is obviously a
+ * video, which padding was never going to hide, but four-megabyte granularity
+ * still refuses to say WHICH video — a ninety-second one and a two-minute one
+ * land in the same bucket.
+ *
+ * The top of the ladder is the video ceiling plus its base64 overhead plus a
+ * step of headroom. A payload that will not fit fails loudly in buildPayload
+ * rather than being padded to something enormous.
  */
-const PAD_BUCKETS = [4096, 16384, 65536, 262144, 1048576];
+const PAD_BUCKETS = [
+  4096,
+  16384,
+  65536,
+  262144,
+  1048576,
+  ...Array.from({ length: 7 }, (_, i) => (i + 1) * 4 * MEBIBYTE),
+];
 
 /** AES-GCM: 96-bit IV is the standard size and the one WebCrypto expects. */
 const IV_BYTES = 12;
@@ -152,6 +287,10 @@ const MANIFEST_FIELD_ORDER = [
   'password',
   'hint',
   'label',
+  /* What is written on the object itself, for a tape or a disc. Next to `label`
+   * because the two are both "what it says on the outside" and are chosen
+   * together. */
+  'title',
   'envelope',
   'paper',
   'handwriting',
@@ -188,12 +327,21 @@ const MANIFEST_FIELD_ORDER = [
  * JSON and the browser can parse it without knowing padding exists. The filler
  * is ASCII, so one character is one byte and the arithmetic below is exact.
  */
-function buildPayload(body, assets) {
+function buildPayload(body, title, assets) {
   const core = {
     v: PAYLOAD_VERSION,
     body,
     assets: assets ?? [],
   };
+
+  /*
+   * Added only when there is one, so a letter's payload is byte-for-byte what
+   * it was before this field existed — which is what keeps every existing blob
+   * out of the diff. `alreadySealed` compares the decrypted core, so a field
+   * that appeared on all twelve letters as `undefined` would have re-sealed all
+   * twelve of them for nothing.
+   */
+  if (typeof title === 'string' && title !== '') core.title = title;
 
   const bare = Buffer.byteLength(JSON.stringify({ ...core, pad: '' }), 'utf8');
   const bucket = PAD_BUCKETS.find((size) => size >= bare);
@@ -215,6 +363,87 @@ function buildPayload(body, assets) {
   }
 
   return { plaintext: Buffer.from(plaintext, 'utf8'), core };
+}
+
+/* ---------------------------------------------------------------------------
+ * READING ONE COLLECTIBLE OFF DISK.
+ *
+ * Every failure in here throws with the item's id, the filename, and the exact
+ * command that would fix it. That is not politeness — a build that fails with
+ * "413" or "unsupported format" six months from now, at eleven at night, when I
+ * am trying to post something before she wakes up, is a build I will give up on
+ * rather than debug.
+ * ------------------------------------------------------------------------- */
+
+async function readAsset(entry, asset) {
+  const name = entry.id ?? `slot ${entry.slot}`;
+
+  if (typeof asset !== 'object' || asset === null || Array.isArray(asset)) {
+    throw new Error(
+      `${name}: an entry in "assets" is not an object. Each one is ` +
+        `{ "kind": "audio" | "video" | "image", "file": "something.m4a" }.`,
+    );
+  }
+
+  const { kind, file } = asset;
+
+  if (FORMATS[kind] === undefined) {
+    throw new Error(
+      `${name}: asset kind "${kind}" is not one of audio, video or image.`,
+    );
+  }
+  if (typeof file !== 'string' || file.trim() === '') {
+    throw new Error(`${name}: an asset has no "file".`);
+  }
+
+  /*
+   * A filename, not a path. `content/assets/` is the whole of where collectibles
+   * live, and a "../" in a manifest field is how a private file from somewhere
+   * else on this disk ends up base64'd into something published.
+   */
+  if (file.includes('/') || file.includes('\\')) {
+    throw new Error(
+      `${name}: asset "${file}" must be a bare filename inside content/assets/, ` +
+        `not a path.`,
+    );
+  }
+
+  const ext = path.extname(file).toLowerCase();
+  const mime = FORMATS[kind][ext];
+
+  if (mime === undefined) {
+    throw new Error(
+      `${name}: "${file}" is a ${kind} in ${ext || 'no'} format, which Safari on ` +
+        `an iPhone will not play — and it will not say so, it will simply do ` +
+        `nothing.\n` +
+        `  Use one of: ${Object.keys(FORMATS[kind]).join(', ')}\n` +
+        `  ${RECIPES[kind]}`,
+    );
+  }
+
+  let bytes;
+  try {
+    bytes = await readFile(path.join(SOURCE_ASSETS_DIR, file));
+  } catch {
+    throw new Error(
+      `${name}: content/assets/${file} is not on disk. Assets are gitignored ` +
+        `with the rest of content/ — restore it from your offline backup, or ` +
+        `run "npm run placeholders" to regenerate the stand-ins.`,
+    );
+  }
+
+  if (bytes.length > CEILINGS[kind]) {
+    throw new Error(
+      `${name}: content/assets/${file} is ${MB(bytes.length)}, over the ` +
+        `${MB(CEILINGS[kind])} ceiling for ${kind}.\n` +
+        `  Everything is sealed INSIDE the payload (BRIEF §9), so her phone holds ` +
+        `the whole file in memory several times over before any of it plays.\n` +
+        `  Compress it:\n` +
+        `  ${RECIPES[kind]}`,
+    );
+  }
+
+  return { kind, mime, name: file, data: bytes.toString('base64') };
 }
 
 /**
@@ -321,6 +550,10 @@ async function alreadySealed(blobPath, key, core) {
     return (
       existing.v === core.v &&
       existing.body === core.body &&
+      /* Both sides normalised through `?? undefined`, so an item that has never
+       * had a title and one whose title was just removed compare equal — and a
+       * title that CHANGED does not, which is the case that matters. */
+      (existing.title ?? undefined) === (core.title ?? undefined) &&
       JSON.stringify(existing.assets ?? []) === JSON.stringify(core.assets)
     );
   } catch {
@@ -352,11 +585,93 @@ function orderEntry(entry) {
  * seals six letters and then dies on the seventh leaves public/sealed/ half
  * updated, which is a worse thing to hand back than a refusal.
  */
+/** BRIEF §16. Absent means 'letter'; see itemTypeOf in src/data/types.ts. */
+const ITEM_TYPES = ['letter', 'bouquet', 'tape', 'disc', 'in-transit'];
+
+/** The three that arrive as an object rather than as words. */
+const OBJECT_TYPES = ['bouquet', 'tape', 'disc'];
+
+const typeOf = (entry) => entry.itemType ?? 'letter';
+
 function validate(manifest) {
   const problems = [];
 
   for (const entry of manifest) {
-    const name = entry.id ?? '(an entry with no id)';
+    const name = entry.id ?? `(the entry in slot ${entry.slot})`;
+    const type = typeOf(entry);
+
+    if (!ITEM_TYPES.includes(type)) {
+      problems.push(
+        `${name}: itemType "${type}" is not one of ${ITEM_TYPES.join(', ')}.`,
+      );
+      continue;
+    }
+
+    /* ---- the in-transit docket (BRIEF §7) ------------------------------ */
+
+    if (type === 'in-transit') {
+      /*
+       * BRIEF §16: "an in-transit entry carries nothing beyond `itemType` and
+       * `slot` — no label, no hint, no blob". Enforced rather than trusted,
+       * because every one of those fields is a way for the card to start
+       * saying something. §7 is explicit that a docket carries NO DATE AND NO
+       * NAME, and the moment one has a label it is no longer a promise that
+       * something is coming, it is an announcement of what.
+       *
+       * `seed` is the one exception and it is written by this script, not
+       * authored: it is what makes one card sit differently in its box from
+       * the next.
+       */
+      const allowed = new Set(['itemType', 'slot', 'seed']);
+      const extra = Object.keys(entry).filter((field) => !allowed.has(field));
+      if (extra.length > 0) {
+        problems.push(
+          `${name}: an in-transit docket carries nothing but "itemType" and "slot" ` +
+            `(BRIEF §7, §16). Remove: ${extra.join(', ')}.\n` +
+            `    When the real item is ready it REPLACES this entry — change ` +
+            `itemType, add the id and the rest, and re-run "npm run publish".`,
+        );
+      }
+      continue;
+    }
+
+    /* ---- what the object types need ------------------------------------ */
+
+    if (typeof entry.id !== 'string' || entry.id.trim() === '') {
+      problems.push(`${name}: has no id. Every real item needs one.`);
+    }
+
+    /*
+     * A cassette and a disc carry a handwritten label, and BRIEF §5.3 says that
+     * label is where a title or a date goes. An object with a blank label is an
+     * object nobody labelled, which reads as an oversight rather than as a
+     * choice — and unlike a letter, there is nothing else written on it.
+     */
+    if ((type === 'tape' || type === 'disc') && (typeof entry.title !== 'string' || entry.title.trim() === '')) {
+      problems.push(
+        `${name}: a ${type} needs a "title" — it is what is written on its label ` +
+          `by hand (BRIEF §5.3), and it is the only writing on the object.`,
+      );
+    }
+
+    if (type === 'letter' && entry.title !== undefined) {
+      problems.push(
+        `${name}: "title" is what is written on a cassette or a disc. A letter's ` +
+          `writing is its body, and its envelope carries "label".`,
+      );
+    }
+
+    /*
+     * BRIEF §5.2: a bouquet carries "no text or almost none". A body of a few
+     * words is the florist's card; a bouquet with three paragraphs in it is a
+     * letter that happens to have flowers drawn on the envelope.
+     */
+    if (OBJECT_TYPES.includes(type) && typeof entry.pages === 'number' && entry.pages > 1) {
+      problems.push(
+        `${name}: a ${type} is not paginated. Its writing is a label or a single ` +
+          `short line — remove "pages".`,
+      );
+    }
 
     if (entry.protected !== undefined && typeof entry.protected !== 'boolean') {
       problems.push(`${name}: "protected" must be true or false, or absent`);
@@ -455,20 +770,36 @@ async function main() {
      * Minted once and then never changed. The UUID is the item's public name
      * and the ONLY thing wall.json will use to point at it; it is deliberately
      * unrelated to the id, the slot and the label.
+     *
+     * NOT MINTED FOR A DOCKET. An in-transit card has no payload, so a blob
+     * would name a file in public/sealed/ that is not there — and every check
+     * downstream would have to be taught to forgive it. The absence is the
+     * honest signal, and it is what deriveSlotState reads.
      */
-    if (typeof entry.blob !== 'string' || entry.blob === '') entry.blob = randomUUID();
+    if (typeOf(entry) !== 'in-transit') {
+      if (typeof entry.blob !== 'string' || entry.blob === '') entry.blob = randomUUID();
+    }
     /*
-     * The per-item randomness behind how its envelope looks. Random rather than
-     * hashed from the id, so that nothing public is a function of the id. See
-     * the note on `seed` in tools/build-wall.mjs.
+     * The per-item randomness behind how it looks. Random rather than hashed
+     * from the id, so that nothing public is a function of the id — see the
+     * note on `seed` in tools/build-wall.mjs.
+     *
+     * A DOCKET GETS ONE TOO, and it is the only field it is allowed beyond its
+     * type and its slot. It has no palette and no paper, but it is a card lying
+     * in a box: how far it has slipped, how askew it landed, and where the
+     * handstamp was struck are the difference between fifteen promises and one
+     * promise printed fifteen times.
      */
     if (typeof entry.seed !== 'string' || entry.seed.length !== 16) {
       entry.seed = randomBytes(8).toString('hex');
     }
   }
 
-  const realBlobs = new Set(manifest.map((entry) => entry.blob));
-  if (realBlobs.size !== manifest.length) {
+  /* Only real items have blobs, so only real items are counted here. */
+  const sealable = manifest.filter((entry) => typeOf(entry) !== 'in-transit');
+
+  const realBlobs = new Set(sealable.map((entry) => entry.blob));
+  if (realBlobs.size !== sealable.length) {
     throw new Error('two items share a blob UUID — one of them would overwrite the other');
   }
 
@@ -480,10 +811,47 @@ async function main() {
   let unchanged = 0;
   let protectedCount = 0;
   const sizes = new Map();
+  const kinds = new Map();
+  const stillFake = [];
 
-  for (const entry of manifest) {
-    const body = await readFile(path.join(SOURCE_LETTERS_DIR, `${entry.id}.md`), 'utf-8');
-    const { plaintext, core } = buildPayload(body, entry.assets);
+  for (const entry of sealable) {
+    const type = typeOf(entry);
+    kinds.set(type, (kinds.get(type) ?? 0) + 1);
+
+    /*
+     * A BODY IS OPTIONAL FOR EVERYTHING THAT IS NOT A LETTER.
+     *
+     * A letter is its words and must have a file. A bouquet carries "no text or
+     * almost none" (BRIEF §5.2), and a tape's writing is on its label rather
+     * than on a page — so requiring a markdown file for those would be
+     * requiring an empty file to exist as a formality, which is exactly the
+     * kind of step that gets skipped at eleven at night and then fails a build.
+     *
+     * A LETTER with no file still fails, loudly, because that is a letter with
+     * nothing written in it.
+     */
+    let body = '';
+    try {
+      body = await readFile(path.join(SOURCE_LETTERS_DIR, `${entry.id}.md`), 'utf-8');
+    } catch {
+      if (type === 'letter') {
+        throw new Error(
+          `${entry.id}: content/letters/${entry.id}.md is not on disk. A letter is ` +
+            `its words — restore it from your offline backup.`,
+        );
+      }
+    }
+
+    /* Read, size-checked and base64'd before anything is encrypted. */
+    const assets = [];
+    for (const asset of entry.assets ?? []) {
+      assets.push(await readAsset(entry, asset));
+      if (asset.placeholder === true) {
+        stillFake.push(`slot ${entry.slot} (${asset.kind}: ${asset.file})`);
+      }
+    }
+
+    const { plaintext, core } = buildPayload(body, entry.title, assets);
     const blobPath = path.join(OUT_SEALED_DIR, `${entry.blob}.json`);
 
     const salt = entry.protected === true ? await existingSalt(blobPath) : null;
@@ -542,13 +910,44 @@ async function main() {
   /* ---- 5. say what happened ---------------------------------------------- */
 
   const distinct = [...new Set(sizes.values())].sort((a, b) => a - b);
+  const dockets = manifest.length - sealable.length;
 
-  console.log(`[seal] ${sizes.size} item(s) in public/sealed/`);
+  const breakdown = [...kinds.entries()]
+    .sort(([a], [b]) => a.localeCompare(b))
+    .map(([kind, count]) => `${count} ${kind}`)
+    .join(', ');
+
+  console.log(`[seal] ${sizes.size} item(s) in public/sealed/ — ${breakdown}`);
   console.log(
     `[seal] ${protectedCount} password-protected, ${sizes.size - protectedCount} under the site key`,
   );
+  console.log(`[seal] ${dockets} in-transit docket(s), which seal nothing`);
   console.log(`[seal] ${sealed} sealed this run, ${unchanged} already current, ${removed} removed`);
-  console.log(`[seal] distinct blob sizes: ${distinct.join(', ')} bytes`);
+  console.log(
+    `[seal] distinct blob sizes: ${distinct.map((size) => MB(size)).join(', ')}`,
+  );
+
+  /* ---- what is still owed -------------------------------------------- */
+  //
+  // BRIEF §2: an in-transit card is a promise I have to keep. A placeholder
+  // asset is the same promise one step further along — the item is on the wall
+  // and what is inside it is a two-second beep. Neither can be allowed to go
+  // quiet, and the way they are stopped from going quiet is that every single
+  // publish prints them by slot number.
+
+  if (stillFake.length > 0) {
+    console.log('');
+    console.log(`[seal] ${stillFake.length} PLACEHOLDER asset(s) are still on the wall:`);
+    for (const one of stillFake) console.log(`[seal]   · ${one}`);
+    console.log('[seal] Drop the real file into content/assets/ under the same name,');
+    console.log('[seal] remove "placeholder": true from the entry, and re-run.');
+  }
+
+  if (dockets > 0) {
+    console.log('');
+    console.log(`[seal] ${dockets} pigeonhole(s) hold a promise and nothing else.`);
+    console.log('[seal] Every one of them has to become a real item eventually (BRIEF §2).');
+  }
 }
 
 main().catch((err) => {
