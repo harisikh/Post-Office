@@ -60,10 +60,9 @@
     "seed": "000478293c449557459"
   },
   {
-    "blob": "5d652e2e-08f2-4469-9057-6b71f90ac7df",
     "slot": 39,
-    "seed": "31061d742e7ed85592e",
-    "itemType": "tape"
+    "itemType": "in-transit",
+    "seed": "00061d742e7ed85592e"
   },
   {
     "blob": "b8d99f6e-e606-483e-b814-450822af9790",
@@ -113,14 +112,9 @@
     "heart": true
   },
   {
-    "blob": "d279db77-2c0d-4363-a14a-929dfae494a0",
     "slot": 73,
-    "seed": "221c6b209f2f451c7c2",
-    "itemType": "disc",
-    "label": "Watch this one alone",
-    "protected": true,
-    "hint": "the colour of the door you painted",
-    "wheels": 6
+    "itemType": "in-transit",
+    "seed": "000c6b209f2f451c7c2"
   },
   {
     "slot": 77,

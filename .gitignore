@@ -92,3 +92,6 @@ docs/BRIEF.md
 # the encrypted mail itself.
 public/letters/
 public/published.json
+
+# Items taken off the wall and owed. Private, like the rest of content/.
+content/parked-items.json
