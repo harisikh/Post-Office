@@ -2,7 +2,7 @@ import type { CSSProperties, ReactNode } from 'react';
 
 import type { ItemType, WallEntry } from '../data/types';
 import { itemTypeOf } from '../data/types';
-import { cassetteVars, discVars, docketVars, parcelStyle } from '../data/objects';
+import { BUNCH_BOX, cassetteVars, discVars, docketVars, parcelStyle } from '../data/objects';
 import Envelope from './Envelope';
 import styles from './MailObject.module.css';
 
@@ -119,8 +119,129 @@ interface MailObjectProps {
  * THE PARCEL — a bouquet, wrapped and tied (BRIEF §5.2).
  * ========================================================================= */
 
+/** The three flat tones a petal takes, in the order src/data/objects.ts shades them. */
+const PETAL_SHADE = [styles.petalLit, styles.petalMid, styles.petalDark] as const;
+
+/**
+ * THE BUNCH — stems, foliage and heads, in its own coordinate space.
+ *
+ * Exported through MailObject only, and drawn in two places: standing in the
+ * paper here, and loose in her hand once the wrap has fallen away
+ * (HeldObject.tsx). Both call it with the same token, so what she is holding is
+ * what was in the paper rather than a second bouquet that resembles it.
+ *
+ * WHY THIS ONE OBJECT IS AN SVG WHEN NOTHING ELSE IN THE PROJECT IS.
+ *
+ * Every other object on this wall is flat planes meeting at straight edges — an
+ * envelope, a sleeve, a card — and CSS boxes describe those exactly. A bouquet
+ * is the opposite of that: curved, overlapping, irregular, and it has to be
+ * built in a space where an angle means what it says. The long note at the top
+ * of src/data/objects.ts has the full argument and the four specific ways the
+ * box-based version failed.
+ *
+ * `preserveAspectRatio="xMidYMax meet"` is load-bearing twice over. `meet` keeps
+ * the flowers in proportion whatever shape box they are handed — a bouquet
+ * stretched to fill a pigeonhole would be a different bouquet in her hand — and
+ * `YMax` pins the BOTTOM of the drawing to the bottom of that box, which is
+ * where the fist is. Every stem converges there, so anchoring it is what lets
+ * the paper cover the join in one place and her hand close around it in the
+ * other, with neither of them being told where the gather sits.
+ */
+export function Bunch({ seed }: { seed: string }) {
+  const { blooms, stems, leaves } = parcelStyle(seed);
+
+  return (
+    <svg
+      className={styles.bunchArt}
+      viewBox={`0 0 ${BUNCH_BOX.w} ${BUNCH_BOX.h}`}
+      preserveAspectRatio="xMidYMax meet"
+      aria-hidden="true"
+      focusable="false"
+    >
+      {/* ----------------------------------------------------------------
+        FOLIAGE FIRST, and reaching furthest.
+
+        The untidy part of the silhouette is the leaves'. A bunch whose outline
+        is decided entirely by its flower heads comes out as a dome, and a dome
+        is a shape rather than flowers.
+      ---------------------------------------------------------------- */}
+      {leaves.map((leaf, i) => (
+        <path
+          key={`leaf-${i}`}
+          d={leaf.d}
+          className={leaf.back ? styles.leafBack : styles.leaf}
+        />
+      ))}
+
+      {/* ----------------------------------------------------------------
+        THE STALKS, one per head, all converging on the fist.
+
+        This is the single thing the first version of this object did not have.
+        It drew the stems as ONE tapered block, which is a plank; a handful of
+        stalks is many thin lines with dark between them, and the dark is as
+        much of the reading as the lines are.
+      ---------------------------------------------------------------- */}
+      {stems.map((stem, i) => (
+        <path
+          key={`stem-${i}`}
+          d={stem.d}
+          className={stem.back ? styles.stemBack : styles.stem}
+          strokeWidth={stem.width}
+        />
+      ))}
+
+      {/* ----------------------------------------------------------------
+        THE HEADS, already ordered back to front by objects.ts.
+
+        They are allowed to overlap, and they are meant to. A bouquet is several
+        inches deep; flowers stand in front of other flowers, and the ones
+        behind are in the shade of the ones in front.
+      ---------------------------------------------------------------- */}
+      {blooms.map((bloom, i) => (
+        <g
+          key={`bloom-${i}`}
+          transform={`translate(${bloom.x.toFixed(1)} ${bloom.y.toFixed(1)}) rotate(${bloom.spin.toFixed(1)})`}
+          style={{ '--bloom': bloom.colour } as CSSProperties}
+        >
+          {bloom.bud === '' ? (
+            <>
+              {bloom.petals.map((petal, j) => (
+                <ellipse
+                  key={`petal-${j}`}
+                  cx={petal.cx.toFixed(2)}
+                  cy={petal.cy.toFixed(2)}
+                  rx={petal.rx.toFixed(2)}
+                  ry={petal.ry.toFixed(2)}
+                  transform={`rotate(${petal.spin.toFixed(1)} ${petal.cx.toFixed(2)} ${petal.cy.toFixed(2)})`}
+                  className={PETAL_SHADE[petal.shade]}
+                />
+              ))}
+              {/* The dark eye at the centre of an open head. Nothing on a bud. */}
+              <circle r={bloom.eye.toFixed(2)} className={styles.bloomEye} />
+            </>
+          ) : (
+            <>
+              <path d={bloom.bud} className={styles.petalMid} />
+              {bloom.budLit !== null && (
+                <ellipse
+                  cx={bloom.budLit.cx.toFixed(2)}
+                  cy={bloom.budLit.cy.toFixed(2)}
+                  rx={bloom.budLit.rx.toFixed(2)}
+                  ry={bloom.budLit.ry.toFixed(2)}
+                  transform={`rotate(${bloom.budLit.spin.toFixed(1)} ${bloom.budLit.cx.toFixed(2)} ${bloom.budLit.cy.toFixed(2)})`}
+                  className={styles.petalLit}
+                />
+              )}
+            </>
+          )}
+        </g>
+      ))}
+    </svg>
+  );
+}
+
 function Parcel({ entry, detail, contents = true }: MailObjectProps) {
-  const { vars, blooms, sprigs } = parcelStyle(entry.seed);
+  const { vars } = parcelStyle(entry.seed);
 
   return (
     <span
@@ -131,69 +252,36 @@ function Parcel({ entry, detail, contents = true }: MailObjectProps) {
       {/* ----------------------------------------------------------------
         WHAT IS STANDING IN IT, drawn FIRST so the paper covers the stems.
 
-        Paint order is the whole of the illusion here: the blooms are behind
-        the wrap in the stack, so the paper's top edge cuts every stem off at
-        exactly the height it is gathered to. Drawing them over the paper would
+        Paint order is the whole of the illusion here: the bunch is behind the
+        wrap in the stack, so the paper's torn edge cuts every stem off at
+        exactly the height it is gathered to. Drawing it over the paper would
         put a bunch of flowers lying on a cone.
+
+        It is also WIDER than the paper — see .bunch in the stylesheet. Flowers
+        spill out past the wrap they are standing in, and that overhang is what
+        makes this the one outline on the wall that is not a rectangle
+        (BRIEF §5.4).
       ---------------------------------------------------------------- */}
-      {contents && (
-        <span className={styles.bunch}>
-          {/*
-            THE GATHERED STEMS, joining the heads to the fist.
-
-            Not decoration — without them the flowers sit in a band of dark
-            above the paper and read as beads on a string above a bucket, which
-            is exactly what the first version of this object looked like. They
-            run from among the heads down BEHIND the paper's mouth, so the
-            join is never visible and the bunch is plainly one thing.
-          */}
-          <span className={styles.stems} />
-
-          {sprigs.map((sprig, i) => (
-            <span
-              key={`sprig-${i}`}
-              className={styles.sprig}
-              style={
-                {
-                  left: sprig.x,
-                  top: sprig.y,
-                  height: sprig.length,
-                  '--sprig-angle': sprig.angle,
-                } as CSSProperties
-              }
-            />
-          ))}
-
-          {blooms.map((bloom, i) => (
-            <span
-              key={`bloom-${i}`}
-              className={`${styles.bloom}${bloom.open ? ` ${styles.bloomOpen}` : ''}`}
-              style={
-                {
-                  left: bloom.x,
-                  top: bloom.y,
-                  width: bloom.size,
-                  '--bloom': bloom.colour,
-                  '--bloom-angle': bloom.angle,
-                } as CSSProperties
-              }
-            >
-              {/* The dark eye at the centre of an open head. Nothing on a bud. */}
-              {bloom.open && <span className={styles.bloomEye} />}
-            </span>
-          ))}
-        </span>
-      )}
+      {contents && <Bunch seed={entry.seed} />}
 
       {/* ----------------------------------------------------------------
         THE PAPER, gathered to a point at the bottom.
 
-        A trapezoid rather than a rectangle, and the taper is seeded — that
-        pinch is what makes it read as a sheet held in a fist rather than as a
-        bag. Its top edge is torn rather than cut, because a florist tears
-        paper off a roll.
+        Short — shorter than it looks like it should be — because the flowers
+        have to own the mass. Its outline is seeded and built in objects.ts: a
+        torn mouth with no rhythm to it, sides kinked inward on the way down,
+        and a foot pinched to a hand's width.
       ---------------------------------------------------------------- */}
       <span className={styles.wrap}>
+        {/*
+          THE LAP OF THE SHEET. A florist's cone is one sheet wrapped round, so
+          one edge laps over the other and the front of it is two planes meeting
+          on a diagonal rather than one flat face. It is a large area of
+          slightly different value rather than a drawn line, which is exactly
+          why it is the one fold that survives at 47px.
+        */}
+        <span className={styles.seam} />
+
         {detail === true && (
           <>
             <span className={`${styles.crease} ${styles.creaseA}`} />
@@ -216,6 +304,9 @@ function Parcel({ entry, detail, contents = true }: MailObjectProps) {
 
           Clipping by the parent solves it exactly and for every seed, because
           the shape being clipped to IS the paper.
+
+          It is tied at the NECK, just under the flowers, because that is where
+          a hand holds a bunch and therefore where a florist ties it.
         */}
         <span className={styles.ribbon} />
         <span className={styles.bow}>

@@ -1,12 +1,11 @@
-import type { CSSProperties, PointerEvent } from 'react';
+import type { PointerEvent } from 'react';
 import { useCallback, useEffect, useRef } from 'react';
 import type { PanInfo } from 'framer-motion';
 import { motion } from 'framer-motion';
 
 import type { SealedPayload, WallEntry } from '../data/types';
 import { itemTypeOf } from '../data/types';
-import { parcelStyle } from '../data/objects';
-import { Cassette, DiscFace } from './MailObject';
+import { Bunch, Cassette, DiscFace } from './MailObject';
 import styles from './HeldObject.module.css';
 
 /**
@@ -204,52 +203,21 @@ export default function HeldObject({
 /**
  * The bunch, with the paper gone.
  *
- * Built from the same `parcelStyle` call the wrapped version uses, so these are
- * the identical flowers in the identical arrangement — she is looking at what
- * was inside the paper, not at a second bouquet that resembles it. What changes
- * is only that the stems are now visible all the way down to where her hand is,
- * because there is nothing covering them.
+ * Drawn by the same `Bunch` the wrapped version uses, from the same token, so
+ * these are the identical flowers in the identical arrangement — she is looking
+ * at what was inside the paper, not at a second bouquet that resembles it.
+ * What changes is only that the stems are now visible all the way down to the
+ * fist, because there is nothing covering them.
+ *
+ * That works with no argument passed and nothing switched on. Every stem in the
+ * drawing converges on a point pinned to the bottom of whatever box `Bunch` is
+ * given; in a pigeonhole the paper stands in front of that point, and here it
+ * is her hand. The bunch never had to be told which of the two it was in.
  */
 function Blooms({ entry }: { entry: WallEntry }) {
-  const { vars, blooms, sprigs } = parcelStyle(entry.seed);
-
   return (
-    <span className={styles.bunch} style={vars as CSSProperties} aria-hidden="true">
-      {/* The gathered stems, below the heads and above her hand. */}
-      <span className={styles.stems} />
-
-      {sprigs.map((sprig, i) => (
-        <span
-          key={`sprig-${i}`}
-          className={styles.sprig}
-          style={
-            {
-              left: sprig.x,
-              top: sprig.y,
-              height: sprig.length,
-              '--sprig-angle': sprig.angle,
-            } as CSSProperties
-          }
-        />
-      ))}
-
-      {blooms.map((bloom, i) => (
-        <span
-          key={`bloom-${i}`}
-          className={`${styles.bloom}${bloom.open ? ` ${styles.bloomOpen}` : ''}`}
-          style={
-            {
-              left: bloom.x,
-              top: bloom.y,
-              width: bloom.size,
-              '--bloom': bloom.colour,
-              '--bloom-angle': bloom.angle,
-            } as CSSProperties
-          }
-        >
-          {bloom.open && <span className={styles.bloomEye} />}
-        </span>
-      ))}
+    <span className={styles.bunch} aria-hidden="true">
+      <Bunch seed={entry.seed} />
     </span>
   );
 }

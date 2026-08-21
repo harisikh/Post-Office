@@ -47,6 +47,13 @@
 
 /* ===========================================================================
  * THE PARCEL — flowers, wrapped and tied.
+ *
+ * Two halves with two different jobs. THE PAPER is CSS: one flat plane with a
+ * seeded clip on it, and the part the opening sequence animates. THE BUNCH is
+ * an SVG with its own viewBox, because curves, overlap and honest angles are
+ * not things a stack of boxes can be made to do — the long note at the top of
+ * src/data/objects.ts has the argument, and the four ways the box-based version
+ * failed on screen.
  * ========================================================================= */
 
 .parcel {
@@ -57,6 +64,9 @@
    * the pigeonhole's height, standing on end; this is measured across instead
    * and never reaches as high. Two objects that occupied the same footprint
    * would be one object with different things drawn on it.
+   *
+   * --par-width is the PAPER's width. The bunch stands out past both of its
+   * edges, so the object's true silhouette is about a third wider than this.
    */
   width: calc(var(--par-width) * 100%);
   /* Tall enough to hold the paper AND the blooms standing above it. */
@@ -66,12 +76,18 @@
 }
 
 /*
- * THE PAPER. A trapezoid, gathered to a pinch at the bottom.
+ * THE PAPER. A cone, gathered to a pinch at the bottom.
  *
  * Anchored to the BOTTOM of the parcel's box rather than filling it, because
  * the space above it is where the flowers are. Its height is seeded, so a tall
  * wrap with short blooms and a short wrap with long ones are both possible —
  * which is the difference between a bunch and a diagram of a bunch.
+ *
+ * SHORTER THAN IT LOOKS LIKE IT SHOULD BE. At half the box, which is what the
+ * first version drew, the paper was the largest single shape in the pigeonhole
+ * and the brightest thing in it, so the eye read the paper and the flowers were
+ * a fringe standing on top of it. Flowers own the mass; a wrap is what they are
+ * standing in.
  */
 .wrap {
   position: absolute;
@@ -79,19 +95,24 @@
   height: calc(var(--par-height) * 100%);
   z-index: 2;
 
-  background-color: var(--par-paper);
-  /* Gathered at the foot. The top edge is torn, not cut — a florist tears
-   * paper off a roll, and a ruled edge here reads as a shopping bag. */
-  clip-path: polygon(
-    0% var(--par-mouth),
-    12% 0%,
-    38% var(--par-mouth),
-    64% 0%,
-    88% var(--par-mouth),
-    100% 0%,
-    calc(100% - var(--par-taper)) 100%,
-    var(--par-taper) 100%
-  );
+  /*
+   * MIXED DOWN TOWARD THE ROOM, for the same reason the docket is.
+   *
+   * Straight --par-paper is the value an ENVELOPE is, and an envelope is meant
+   * to be the pale thing in its box — one flat sheet, nothing else present. A
+   * bouquet has something in front of the paper that has to win, so the paper
+   * takes a step back out of the lamp and the heads keep the top of the value
+   * range to themselves.
+   */
+  background-color: color-mix(in srgb, var(--par-paper) 76%, var(--wood-950));
+
+  /*
+   * The outline: a torn mouth, kinked sides, a pinched foot. Seeded, so it is
+   * built in src/data/objects.ts — a polygon whose points are drawn from a seed
+   * cannot live in a static rule. See the note there on why the first version's
+   * evenly spaced tear points were a battlement rather than a tear.
+   */
+  clip-path: var(--par-clip);
 
   /*
    * The near face of a cone is lit down its middle and falls away at both
@@ -109,9 +130,37 @@
 }
 
 /*
- * THE CREASES. Paper gathered at one point radiates folds from it, and those
- * folds are most of why a flat shape reads as wrapped paper. Hand size only:
- * at 47px they fall below a pixel and would be noise.
+ * THE LAP OF THE SHEET.
+ *
+ * A cone is one sheet wrapped round, so one edge laps over the other and the
+ * front of it is TWO planes meeting on a diagonal. The first version had one
+ * flat face, which is a trapezoid — and a trapezoid is a bucket.
+ *
+ * Clipped twice: by its own diagonal, and by the paper's outline, because it is
+ * a child of .wrap. That second clip is what keeps the lap inside the torn
+ * mouth and the pinched foot without it having to know either shape.
+ *
+ * A VALUE DIFFERENCE OVER A LARGE AREA, NOT A DRAWN LINE. That is why it is the
+ * one fold in this object that survives at 47px: a hairline there is sub-pixel
+ * and vanishes, but half a cone being a shade darker than the other half is
+ * still half a cone.
+ */
+.seam {
+  position: absolute;
+  inset: 0;
+  background-color: color-mix(in srgb, var(--par-fold) 72%, var(--wood-950));
+  clip-path: polygon(
+    var(--par-seam-top) 0%,
+    100% 0%,
+    100% 100%,
+    var(--par-seam-foot) 100%
+  );
+}
+
+/*
+ * THE CREASES. Paper gathered at one point radiates folds from it. Hand size
+ * only: at 47px they fall below a pixel and would be noise, and the lap above
+ * is what carries the same idea down to wall size.
  */
 .crease {
   position: absolute;
@@ -137,13 +186,20 @@
 /* --- what is standing in it ------------------------------------------- */
 
 /*
- * Behind the paper in the stack, so the wrap's top edge cuts every stem off at
+ * THE BUNCH'S BOX.
+ *
+ * Behind the paper in the stack, so the wrap's torn edge cuts every stem off at
  * the height it was gathered to. Drawing the bunch in front would put a bouquet
  * lying on a cone.
+ *
+ * WIDER THAN THE PARCEL, BY 16% ON EACH SIDE. Flowers spill out past the paper
+ * they are standing in — a bunch that stopped at the wrap's edges would be a
+ * bunch that had been cut to fit, and the overhang is most of what makes this
+ * the one silhouette on this wall that is not a rectangle (BRIEF §5.4).
  */
 .bunch {
   position: absolute;
-  inset: 0 0 auto 0;
+  inset: 0 -16% auto -16%;
   /*
    * Down PAST the paper's mouth by a good margin, not up to it.
    *
@@ -157,81 +213,85 @@
 }
 
 /*
- * THE GATHERED STEMS.
- *
- * Bottom-anchored and tapering to a point, so they converge on the fist the
- * paper is pinched around — the same pinch, because it is the same hand. Their
- * lower half disappears behind the wrap, which is the only reason the join
- * between flowers and paper never has to be drawn.
+ * The drawing itself, filling that box. `overflow: visible` because a leaf is
+ * allowed to reach past the viewBox at an extreme seed, and a clipped leaf ends
+ * in a straight cut edge, which is the one thing foliage never does.
  */
-.stems {
-  position: absolute;
-  left: 50%;
-  bottom: 0;
-  /* Narrow. Wider than this and the stems stop reading as a handful and start
-   * reading as a dark green block behind the flowers, which is what the first
-   * version looked like. */
-  width: 20%;
-  height: 74%;
-  transform: translateX(-50%);
-
-  background-color: var(--foliage-dark);
-  clip-path: polygon(4% 0%, 96% 0%, 66% 100%, 34% 100%);
+.bunchArt {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
 }
 
-.bloom {
-  position: absolute;
-  aspect-ratio: 1;
-
-  background-color: var(--bloom);
-  /* Never a circle. A lopsided radius on every head is what stops six of them
-   * reading as a row of dots. */
-  border-radius: 54% 46% 58% 42% / 48% 56% 44% 52%;
-  /*
-   * Centred on its seeded x with a transform, NOT with a negative margin. A
-   * percentage margin resolves against the PARENT's width, but a head's own
-   * width is a different percentage of that same parent — so a margin of
-   * "half" would only have been half for one particular bloom size and would
-   * have shifted every other head off its stem.
-   */
-  transform: translateX(-50%) rotate(var(--bloom-angle));
-
-  box-shadow:
-    inset var(--lamp) 0 rgba(255, 224, 180, 0.28),
-    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.42),
-    var(--lamp-away) 1px rgba(8, 4, 1, 0.4);
-}
+/* --- foliage ----------------------------------------------------------- */
 
 /*
- * An open head is flatter and wider than a bud, and it has petals. Four notches
- * cut out of the silhouette read as petals at hand size and simply soften the
- * outline at wall size, which is the correct behaviour at both.
+ * Leaves, not needles. The first version drew these as 2.5%-wide rectangles
+ * with rounded ends, and a rounded rectangle is a cocktail stick — at slot 18
+ * it read as exactly that. A leaf is broad in the middle and pointed at both
+ * ends, which is two curves and cannot be a box.
  */
-.bloomOpen {
-  border-radius: 42% 58% 46% 54% / 52% 44% 56% 48%;
-  transform: translateX(-50%) rotate(var(--bloom-angle)) scaleY(0.82);
+.leaf {
+  fill: var(--foliage);
+}
+
+.leafBack {
+  fill: var(--foliage-dark);
+}
+
+/* --- the stalks -------------------------------------------------------- */
+
+.stem {
+  fill: none;
+  stroke: var(--foliage);
+  stroke-linecap: round;
+}
+
+.stemBack {
+  fill: none;
+  stroke: var(--foliage-dark);
+  stroke-linecap: round;
+}
+
+/* --- the heads --------------------------------------------------------- */
+
+/*
+ * THREE FLAT TONES AND NO GRADIENT (BRIEF §4).
+ *
+ * A head is domed, and under one bulb a dome has a lit side, a side turned away
+ * and a side in its own shadow. Which tone a petal takes is decided in
+ * src/data/objects.ts from the angle it actually faces once its head has been
+ * tipped on its stalk — so the lit petals of every flower in the bunch point
+ * the same way, at the same lamp, which is the thing that stops eight heads
+ * reading as eight separate drawings.
+ *
+ * The hairline stroke is what keeps overlapping petals — and overlapping
+ * FLOWERS — from merging into one silhouette at 47px. It is the dark between
+ * things, and the dark between things is half of why a mass reads as a mass.
+ */
+.petalLit,
+.petalMid,
+.petalDark {
+  stroke: rgba(8, 4, 1, 0.4);
+  stroke-width: 0.6;
+  paint-order: fill stroke;
+}
+
+.petalLit {
+  fill: color-mix(in srgb, var(--bloom) 80%, var(--light-core));
+}
+
+.petalMid {
+  fill: var(--bloom);
+}
+
+.petalDark {
+  fill: color-mix(in srgb, var(--bloom) 64%, var(--ink-900));
 }
 
 .bloomEye {
-  position: absolute;
-  inset: 34%;
-  background-color: color-mix(in srgb, var(--bloom) 52%, var(--ink-900));
-  border-radius: var(--radius-round);
-}
-
-/*
- * Foliage. Behind the heads, reaching further out sideways — the untidy edges
- * of the silhouette are theirs, and they are what stop the bunch reading as a
- * dome.
- */
-.sprig {
-  position: absolute;
-  width: 2.5%;
-  background-color: var(--foliage);
-  border-radius: var(--radius-round);
-  transform-origin: bottom center;
-  transform: rotate(var(--sprig-angle));
-  box-shadow: var(--lamp-away) 0 rgba(8, 4, 1, 0.35);
+  fill: color-mix(in srgb, var(--bloom) 45%, var(--ink-900));
 }
 
 /* --- the ribbon -------------------------------------------------------- */
@@ -239,8 +299,13 @@
 /*
  * Both of these are children of .wrap, so their percentages are of the PAPER's
  * box rather than the whole parcel's — and the paper's clip-path cuts them to
- * its own tapered silhouette, which is what makes the ribbon go around the cone
+ * its own silhouette, which is what makes the ribbon go around the cone
  * instead of across it.
+ *
+ * TIED AT THE NECK. The first version tied it at 46–60% of the paper, which is
+ * the middle of the cone, and a wide band across the middle of a tapered shape
+ * is the label on a tub. A florist ties where the hand holds the bunch — just
+ * under the flowers — and it is narrower than a label would be.
  */
 .ribbon {
   position: absolute;
@@ -251,9 +316,19 @@
   height: var(--par-ribbon-w);
   z-index: 3;
 
-  background-color: var(--par-ribbon);
+  /*
+   * MIXED DOWN, where the envelope's wax is not.
+   *
+   * The ribbon takes the palette's wax colour, and on an envelope that colour
+   * is correct at full strength: a seal is the one saturated thing on a sheet
+   * of aged paper and it is meant to catch the eye. Here it competes. A band of
+   * full-strength wax red across a bouquet is the loudest thing in the
+   * pigeonhole and the eye lands on the ribbon rather than on the flowers,
+   * which is the same mistake the paper was making one layer down.
+   */
+  background-color: color-mix(in srgb, var(--par-ribbon) 76%, var(--wood-950));
   box-shadow:
-    inset var(--lamp) 0 rgba(255, 201, 141, 0.2),
+    inset var(--lamp) 0 rgba(255, 201, 141, 0.16),
     inset var(--lamp-away) 0 rgba(8, 4, 1, 0.45);
 }
 
@@ -269,24 +344,64 @@
   transform: translate(-50%, -34%);
 }
 
+/*
+ * TWO LOOPS AND A KNOT, not one blob.
+ *
+ * The first version drew the bow as a single lopsided ellipse with a circle on
+ * it, and at hand size that is a BUTTON — worse, a dark red circle on a band
+ * reads as the wax seal that belongs on an envelope, which is the one thing a
+ * wrap is specifically not closed with (BRIEF §11, step 6).
+ *
+ * A bow is two loops pulled out to either side of a pinched centre. Drawn as
+ * two pseudo-elements rather than two more spans, because they are one object's
+ * two halves and nothing outside this rule ever addresses them.
+ *
+ * They are NOT mirror images. A bow tied by a person has one loop bigger than
+ * the other and both of them sitting at their own angle — the asymmetry is the
+ * whole reason this reads as tied rather than as printed.
+ */
 .bowLoop {
   position: absolute;
   inset: 0;
-  background-color: var(--par-ribbon);
-  /* Two loops and two tails, as one lopsided shape. A bow tied by a person is
-   * never symmetrical, which is why this is not a pair of mirrored ellipses. */
-  border-radius: 60% 40% 45% 55% / 55% 45% 55% 45%;
-  box-shadow:
-    inset var(--lamp) 0 rgba(255, 201, 141, 0.24),
-    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.5),
-    var(--lamp-away) 1px rgba(8, 4, 1, 0.45);
 }
 
+.bowLoop::before,
+.bowLoop::after {
+  content: '';
+  position: absolute;
+  top: 6%;
+  height: 88%;
+  background-color: color-mix(in srgb, var(--par-ribbon) 76%, var(--wood-950));
+  border-radius: 58% 42% 46% 54% / 52% 48% 52% 48%;
+  box-shadow:
+    inset var(--lamp) 0 rgba(255, 201, 141, 0.24),
+    inset var(--lamp-away) 0 rgba(8, 4, 1, 0.5);
+}
+
+/* The near loop: larger, and pulled a little further out. */
+.bowLoop::before {
+  left: -4%;
+  width: 52%;
+  transform: rotate(-13deg);
+}
+
+/* The far loop: smaller, and turned the other way. */
+.bowLoop::after {
+  right: 2%;
+  width: 44%;
+  transform: rotate(11deg);
+}
+
+/*
+ * The knot: where the two loops are pinched together. Small and dark — it is
+ * the shadow between them as much as it is a thing in its own right.
+ */
 .bowKnot {
   position: absolute;
-  inset: 32% 38%;
-  background-color: color-mix(in srgb, var(--par-ribbon) 82%, var(--wood-950));
-  border-radius: var(--radius-round);
+  inset: 26% 40%;
+  background-color: color-mix(in srgb, var(--par-ribbon) 72%, var(--wood-950));
+  border-radius: 46% 54% 52% 48% / 48% 46% 54% 52%;
+  z-index: 1;
 }
 
 /* ===========================================================================

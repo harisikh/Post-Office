@@ -72,38 +72,190 @@ import { paletteOf, seedOf, t1, trait } from './envelope';
  * THE PARCEL — flowers, wrapped and tied (BRIEF §5.2).
  *
  * A florist's wrap, not a box: a sheet of paper gathered around the stems and
- * tied, so it is wide at the top where the blooms sit and pinched at the bottom
- * where her hand would be. That taper is the shape, and it is also why the
- * object reads as *containing* something rather than as being a package.
+ * tied at the neck, with the bunch standing out of it WIDER than the paper is.
+ * That last part is the shape. A bouquet is a mass of flowers with paper
+ * glimpsed behind and below it, and the moment the paper is the biggest and
+ * brightest thing present the object stops being flowers and becomes a tub.
+ *
+ * ---------------------------------------------------------------------------
+ * WHY THE BUNCH IS ONE PIECE OF VECTOR GEOMETRY AND NOT A PILE OF BOXES.
+ *
+ * The first version placed every head as an absolutely-positioned box with a
+ * lopsided border-radius, and drew the stems as ONE tapered block behind them.
+ * Each part of that was legible as its own mistake on screen:
+ *
+ *   · one block of stem is a plank, not a handful of stalks. Stems are many
+ *     thin lines with dark between them; a solid wedge is a tree trunk.
+ *   · nothing joined a head to that block, so every head read as a bead
+ *     hanging in the air beside it.
+ *   · a rounded box is a disc. It cannot have petals, so it cannot stop being
+ *     a button — and eight buttons along one arc read as a pattern, which is
+ *     the one thing that makes an object look drawn rather than picked.
+ *   · a percentage across and a percentage down are percentages of DIFFERENT
+ *     edges, so an angle computed from them is not the angle that appears on
+ *     screen. (The envelope's clasp documents the same trap and divides by
+ *     1.4 to escape it.) Stems that converge on a fist could not be placed at
+ *     all, which is why the first version did not have any.
+ *
+ * All four are one missing thing: a real two-dimensional space to draw in. A
+ * viewBox is that space. Angles are honest in it, curves exist in it, one shape
+ * can be laid over another in it, and it resolves at any size — which is the
+ * whole requirement here, because this object is painted at 47px in a
+ * pigeonhole and at ten times that in her hand, from one description.
+ *
+ * THE PAPER STAYS CSS. It is one flat plane with a clip on it, it is the part
+ * the opening sequence animates, and it never needed a coordinate space.
  * ========================================================================= */
 
-/** One flower head, above the paper. */
-export interface Bloom {
-  /** Across the parcel, as a percentage of its width. */
-  x: string;
-  /** Down from the top of the parcel's box, as a percentage of its height. */
-  y: string;
-  /** Across, as a percentage of the parcel's width. Heads are round. */
-  size: string;
-  /** Which bloom colour token this one takes. */
-  colour: string;
-  /** How it sits on its stem. */
-  angle: string;
-  /**
-   * True for the flatter, many-petalled heads and false for the tight round
-   * buds. Two shapes rather than one, because a real bunch is not one flower
-   * repeated — and because a cluster of identical circles reads as a pattern,
-   * which is the one thing that would make this look drawn rather than picked.
-   */
-  open: boolean;
+/**
+ * The bunch's own coordinate space, taller than it is wide. The numbers are
+ * arbitrary — only their ratio is real, and the ratio is roughly the ratio of a
+ * gathered bunch standing in a cone.
+ */
+export const BUNCH_BOX = { w: 100, h: 132 } as const;
+
+/**
+ * WHERE EVERY STEM ENDS.
+ *
+ * One point, low in the box, because that is what "gathered" means: a bunch is
+ * a fistful, and every stalk in it runs to the same fist. Sitting it near the
+ * bottom edge puts it behind the paper in the wrapped version and in her hand
+ * in the unwrapped one, without either of them having to be told where it is.
+ */
+const GATHER = { x: 50, y: 128 } as const;
+
+/**
+ * THE LAMP, as an angle in this space.
+ *
+ * Up and to the left, exactly as everywhere else in the room — and note that y
+ * grows DOWNWARD here, so "up" is negative. Petals facing this way are lit;
+ * petals facing away pool dark. That is the only shading in the bunch, and it
+ * is flat colour rather than a gradient (BRIEF §4).
+ */
+const LAMP = Math.atan2(-1, -1);
+
+const TWO_PI = Math.PI * 2;
+
+const r1 = (value: number) => value.toFixed(1);
+
+/**
+ * Which of the three flat tones a surface facing `angle` takes. Three steps and
+ * no blending: a domed head under one bulb has a lit side, a turned side and a
+ * side in its own shadow, and at 47px that is all three of them there is room
+ * to say.
+ */
+function shadeOf(angle: number): 0 | 1 | 2 {
+  let apart = (angle - LAMP) % TWO_PI;
+  if (apart < 0) apart += TWO_PI;
+  if (apart > Math.PI) apart = TWO_PI - apart;
+
+  if (apart < 1.05) return 0;
+  if (apart > 2.09) return 2;
+  return 1;
 }
 
-/** One leaf or sprig of foliage, behind the blooms. */
-export interface Sprig {
-  x: string;
-  y: string;
-  length: string;
-  angle: string;
+/**
+ * A leaf: two curves out to a point and back, so it is broad in the middle and
+ * pointed at both ends. NOT a rotated bar — the first version's sprigs were
+ * 2.5%-wide rectangles, and a rectangle with a rounded end is a cocktail stick.
+ */
+function leafPath(bx: number, by: number, tx: number, ty: number, width: number): string {
+  const mx = (bx + tx) / 2;
+  const my = (by + ty) / 2;
+  const dx = tx - bx;
+  const dy = ty - by;
+  const len = Math.hypot(dx, dy) || 1;
+  /* Perpendicular to the leaf's own run, which is what makes it belly out
+   * sideways whatever direction it happens to point. */
+  const px = (-dy / len) * width;
+  const py = (dx / len) * width;
+
+  return (
+    `M${r1(bx)} ${r1(by)}` +
+    `Q${r1(mx + px)} ${r1(my + py)} ${r1(tx)} ${r1(ty)}` +
+    `Q${r1(mx - px)} ${r1(my - py)} ${r1(bx)} ${r1(by)}Z`
+  );
+}
+
+/**
+ * One stalk, from the fist to the underside of a head. Curved rather than
+ * straight, and each one bowed its own way — a bunch of straight lines meeting
+ * at a point is a starburst, which is a diagram of stems rather than stems.
+ */
+function stemPath(tipX: number, tipY: number, bow: number): string {
+  const mx = (GATHER.x + tipX) / 2 + bow;
+  const my = (GATHER.y + tipY) / 2;
+  return `M${r1(GATHER.x)} ${r1(GATHER.y)}Q${r1(mx)} ${r1(my)} ${r1(tipX)} ${r1(tipY)}`;
+}
+
+/**
+ * A bud: a teardrop, tip up. Half the heads in a real bunch have not opened,
+ * and having two silhouettes rather than one is most of what stops the cluster
+ * reading as a repeated stamp.
+ */
+function budPath(radius: number): string {
+  const r = radius;
+  return (
+    `M0 ${r1(-r * 1.2)}` +
+    `C${r1(r * 0.82)} ${r1(-r * 0.36)} ${r1(r * 0.74)} ${r1(r * 0.66)} 0 ${r1(r)}` +
+    `C${r1(-r * 0.74)} ${r1(r * 0.66)} ${r1(-r * 0.82)} ${r1(-r * 0.36)} 0 ${r1(-r * 1.2)}Z`
+  );
+}
+
+/** One petal of an open head, in its head's own local space. */
+export interface Petal {
+  cx: number;
+  cy: number;
+  rx: number;
+  ry: number;
+  /** Degrees. The long axis points out from the head's centre. */
+  spin: number;
+  /** 0 lit, 1 turned, 2 in shadow. */
+  shade: 0 | 1 | 2;
+}
+
+/** One flower head. */
+export interface Bloom {
+  x: number;
+  y: number;
+  /** Degrees. How the whole head is tipped on its stalk. */
+  spin: number;
+  /** Which bloom colour token this one takes. */
+  colour: string;
+  /**
+   * Heads at the back of the bunch are drawn first, smaller, and a step darker.
+   * That is the depth: a bouquet is several inches deep and the flowers behind
+   * are in the shade of the ones in front.
+   */
+  back: boolean;
+  /** An open head. Empty on a bud. */
+  petals: Petal[];
+  /** A bud. Empty on an open head. */
+  bud: string;
+  /**
+   * The lamp catching the shoulder of a bud. Null on an open head, whose petals
+   * carry their own shading.
+   *
+   * It is a Petal because it is one: a bud is a flower whose petals have not
+   * come apart yet, and the lit edge of it is the outermost of them.
+   */
+  budLit: Petal | null;
+  /** The dark centre of an open head. 0 on a bud. */
+  eye: number;
+}
+
+/** One stalk. */
+export interface Stem {
+  d: string;
+  width: number;
+  back: boolean;
+}
+
+/** One leaf of foliage. */
+export interface Leaf {
+  d: string;
+  /** The ones behind the heads are darker, as foliage in shade is. */
+  back: boolean;
 }
 
 /**
@@ -127,19 +279,20 @@ const BLOOMS = [
 
 export interface ParcelStyle {
   vars: Record<string, string>;
+  /** Already ordered back to front. The component paints them in order. */
   blooms: Bloom[];
-  sprigs: Sprig[];
+  stems: Stem[];
+  leaves: Leaf[];
 }
 
 /**
  * One wrapped bouquet: the paper, the ribbon, and what is standing in it.
  *
- * The bunch is built as a list rather than as more custom properties because
- * its SIZE varies — five heads or eight — and a variable cannot be absent. A
- * fixed set of eight slots with three of them blanked would put three
- * zero-sized elements in every pigeonhole holding flowers, which is both a lie
- * about the object and three nodes of nothing on a wall that pays for its DOM
- * 120 times over.
+ * The bunch is built as lists rather than as more custom properties because its
+ * SIZE varies — seven heads or ten — and a variable cannot be absent. A fixed
+ * set of ten slots with three blanked would put three empty shapes in every
+ * pigeonhole holding flowers, which is both a lie about the object and three
+ * nodes of nothing on a wall that pays for its DOM 120 times over.
  */
 export function parcelStyle(token: string): ParcelStyle {
   const seed = seedOf(token);
@@ -153,89 +306,250 @@ export function parcelStyle(token: string): ParcelStyle {
    * re-deriving a value is how two expressions start disagreeing the first time
    * one of them is nudged.
    */
-  const paperHeight = trait(seed, 2, 0.42, 0.5);
-  const ribbonY = trait(seed, 6, 46, 60);
+  const paperHeight = trait(seed, 2, 0.30, 0.36);
+  const ribbonY = trait(seed, 6, 15, 29);
   const bowX = trait(seed, 8, 38, 62);
 
+  /* ------------------------------------------------------------------
+   * THE HEADS.
+   *
+   * SEVEN TO TEN, where the first version had five to eight, and the increase
+   * is the direct consequence of them being able to overlap now. Five heads
+   * that may not touch have to be spread out to fill the space, and spread-out
+   * heads are a row; ten heads that may sit in front of one another are a
+   * MASS, which is what a bouquet is. The gaps of dark that keep the top edge
+   * broken come from the outline of the mass now, not from the spacing.
+   * ---------------------------------------------------------------- */
+  const bloomCount = Math.round(trait(seed, 100, 7, 10));
+
   /*
-   * FIVE TO EIGHT HEADS. Fewer than five stops reading as a bouquet and starts
-   * reading as a single stem in paper; more than eight is a hedge, and at 47px
-   * they merge into one lump with no gaps of dark between them — and those gaps
-   * are what make the top edge read as broken rather than as a solid dome.
+   * Placed on a golden-angle spiral inside a seeded ellipse, not at seeded
+   * random points and not on an even sweep.
+   *
+   * Random points clump and leave holes — on a bunch of eight that reads as
+   * five flowers and a gap. An even sweep is the row the first version drew.
+   * The spiral is what a hand actually produces: near-even coverage of the
+   * area with no two neighbours the same distance apart, which is the texture
+   * of a gathered bunch and is why it survives being knocked about by the
+   * jitter below.
    */
-  const bloomCount = Math.round(trait(seed, 100, 5, 8));
+  const spin = trait(seed, 101, 0, TWO_PI);
+  const spreadX = trait(seed, 102, 36, 45);
+  const spreadY = trait(seed, 103, 29, 37);
+  const centreX = trait(seed, 104, 46, 54);
+  const centreY = trait(seed, 105, 40, 48);
 
-  const blooms: Bloom[] = Array.from({ length: bloomCount }, (_, i) => {
-    /*
-     * Spread across the mouth of the cone with a seeded nudge, rather than at
-     * seeded random positions. Purely random x would cluster and leave holes —
-     * on a bunch of six that reads as three flowers and a gap, which is not a
-     * bouquet, it is a bouquet missing some flowers. Real ones are gathered:
-     * evenly spaced because a hand held them that way, then knocked about a bit.
-     */
-    const across = bloomCount === 1 ? 0.5 : i / (bloomCount - 1);
-    const x = 12 + across * 76 + trait(seed, 110 + i, -7, 7);
+  const blooms: Bloom[] = [];
+  const stems: Stem[] = [];
+
+  for (let i = 0; i < bloomCount; i += 1) {
+    const along = (i + 0.5) / bloomCount;
+    const arm = spin + i * 2.39996;
+    const reach = Math.sqrt(along);
+
+    const x = centreX + Math.cos(arm) * reach * spreadX * trait(seed, 110 + i, 0.82, 1.18);
+    const y = centreY + Math.sin(arm) * reach * spreadY * trait(seed, 120 + i, 0.82, 1.18);
 
     /*
-     * HOW FAR DOWN THE BUNCH THE HEAD SITS — and the numbers start well down
-     * it rather than at the top, which is the fix for the first version of
-     * this object.
-     *
-     * That version put the heads at 3-16% of the bunch and left the stems to
-     * cover the rest. On screen the flowers floated in a band of dark with a
-     * cone of paper below them and nothing joining the two: it read as beads
-     * on a string above a bucket. The gap was arithmetic — the bunch is the
-     * whole space above the paper, so "near the top of it" is a long way from
-     * the paper's mouth at 47px.
-     *
-     * Heads belong just above where they are gathered. Sitting them at 34-53%
-     * of the bunch puts them within a few pixels of the paper, and the stems
-     * below close the rest.
-     *
-     * The dome survives: heads at the EDGES of the bunch sit lower than the
-     * ones in the middle, because stems of the same length gathered in one
-     * fist splay outward and downward. Without it the tops line up and the
-     * bouquet reads as a hedge trimmed flat.
+     * The outer half of the spiral is the back of the bunch. That is not an
+     * arbitrary split: heads at the edge of a gathered bunch ARE the ones
+     * turned away and further from the eye, and tying depth to reach means the
+     * front of the bunch is always its middle, which is where a fistful is
+     * deepest.
      */
-    const fromCentre = Math.abs(across - 0.5) * 2;
-    const y = 34 + fromCentre * 14 + trait(seed, 120 + i, -4, 5);
+    const back = reach > 0.58;
+
+    const radius = trait(seed, 130 + i, 10, 15) * (back ? 0.84 : 1.18);
+    const spinDeg = trait(seed, 150 + i, -40, 40);
+
+    /* Buds and open heads roughly half and half, so neither reads as the
+     * exception. */
+    const isBud = trait(seed, 160 + i, 0, 1) > 0.55;
+
+    const petals: Petal[] = [];
+    if (!isBud) {
+      const petalCount = Math.round(trait(seed, 170 + i, 5, 7));
+      for (let j = 0; j < petalCount; j += 1) {
+        const idx = i * 8 + j;
+        const out = (j / petalCount) * TWO_PI + trait(seed, 200 + idx, -0.3, 0.3);
+        const dist = radius * trait(seed, 400 + idx, 0.5, 0.68);
+
+        petals.push({
+          cx: Math.cos(out) * dist,
+          cy: Math.sin(out) * dist,
+          rx: radius * trait(seed, 600 + idx, 0.46, 0.62),
+          ry: radius * trait(seed, 800 + idx, 0.32, 0.46),
+          spin: (out * 180) / Math.PI,
+          /* Shaded in the WORLD's frame, not the head's — the head is tipped on
+           * its stalk, and a petal's tilt turns it toward or away from the lamp
+           * whatever its index happens to be. */
+          shade: shadeOf(out + (spinDeg * Math.PI) / 180),
+        });
+      }
+    }
+
+    const base = BLOOMS[Math.floor(trait(seed, 140 + i, 0, BLOOMS.length)) % BLOOMS.length];
+
+    blooms.push({
+      x,
+      y,
+      spin: spinDeg,
+      /*
+       * A HEAD AT THE BACK IS MIXED TOWARD THE ROOM, not merely drawn first.
+       *
+       * Paint order alone puts one shape over another and stops there, which is
+       * occlusion rather than depth — the far heads stay as bright as the near
+       * ones and the bunch flattens into a collage. Half an inch further from a
+       * single bulb is half an inch less light, so they take a step toward the
+       * wood behind them, and the mass gets an inside.
+       */
+      colour: back ? `color-mix(in srgb, ${base} 70%, var(--wood-950))` : base,
+      back,
+      petals,
+      bud: isBud ? budPath(radius) : '',
+      budLit: isBud
+        ? {
+            cx: -radius * 0.26,
+            cy: -radius * 0.32,
+            rx: radius * 0.3,
+            ry: radius * 0.44,
+            spin: -22 + spinDeg,
+            shade: 0,
+          }
+        : null,
+      eye: isBud ? 0 : radius * trait(seed, 180 + i, 0.24, 0.36),
+    });
+
+    /* The stalk this head is standing on, ending just under it so the head
+     * covers the join. */
+    stems.push({
+      d: stemPath(x, y + radius * 0.72, trait(seed, 500 + i, -13, 13)),
+      width: trait(seed, 520 + i, 1.9, 3.1),
+      back,
+    });
+  }
+
+  /* Back to front. The only line in here that produces the depth. */
+  blooms.sort((a, b) => Number(b.back) - Number(a.back));
+
+  /* ------------------------------------------------------------------
+   * THE FOLIAGE.
+   *
+   * Four to six leaves, reaching further out and further up than any head, and
+   * that reach is the whole job: the untidy part of the silhouette is theirs.
+   * A bunch whose outline is decided entirely by its flower heads comes out as
+   * a dome, and a dome is a shape rather than flowers.
+   * ---------------------------------------------------------------- */
+  const leafCount = Math.round(trait(seed, 300, 4, 6));
+  const leaves: Leaf[] = Array.from({ length: leafCount }, (_, i) => {
+    /* Fanned off vertical, both ways, and never straight up — a leaf standing
+     * dead centre reads as the plank this object used to have. */
+    const lean = trait(seed, 301 + i, -1.15, 1.15);
+    const length = trait(seed, 308 + i, 52, 84);
+    const baseX = GATHER.x + trait(seed, 315 + i, -7, 7);
+    const baseY = trait(seed, 322 + i, 96, 112);
 
     return {
-      x: `${x.toFixed(1)}%`,
-      y: `${y.toFixed(1)}%`,
-      /*
-       * Smaller than the first version's 15-23%, and the reason is what a head
-       * looks like at HAND size rather than on the wall. At 47px a large flat
-       * disc is a flower; at 190px it is a flat disc, and six of them are a
-       * child's drawing of a bouquet. Bringing them down leaves room for more
-       * dark between the heads, which is where the depth in a real bunch is.
-       */
-      size: `${t1(seed, 130 + i, 11, 17)}%`,
-      colour: BLOOMS[Math.floor(trait(seed, 140 + i, 0, BLOOMS.length)) % BLOOMS.length],
-      angle: `${t1(seed, 150 + i, -34, 34)}deg`,
-      open: trait(seed, 160 + i, 0, 1) > 0.42,
+      d: leafPath(
+        baseX,
+        baseY,
+        baseX + Math.sin(lean) * length,
+        baseY - Math.cos(lean) * length,
+        trait(seed, 329 + i, 3.4, 6.2),
+      ),
+      back: i % 2 === 0,
     };
   });
 
+  /* ------------------------------------------------------------------
+   * THE PAPER'S OUTLINE.
+   *
+   * Built here rather than written into the stylesheet for the reason the
+   * envelope's flap patterns are: it is seeded, and a polygon with seeded
+   * points cannot live in a static rule.
+   *
+   * THE MOUTH IS TORN, AND TEARING IS IRREGULAR. The first version put its
+   * tear points at 12%, 38%, 64% and 88% — even spacing, which is a
+   * BATTLEMENT. Paper torn off a roll has no rhythm to it, so the points below
+   * are nudged off their even positions and each one is torn to its own depth.
+   *
+   * THE SIDES ARE KINKED. A cone gathered in a fist is pinched inward on the
+   * way down rather than running straight from mouth to foot; the straight
+   * sides of the first version are what made it a bucket. The kink is solved
+   * from the taper rather than seeded on its own, so it is always slightly
+   * INSIDE the straight line between mouth and foot whatever taper this
+   * particular parcel drew — seeding it separately would have put a bulge on
+   * the narrow wraps and a crease on the wide ones.
+   * ---------------------------------------------------------------- */
   /*
-   * Foliage, and deliberately not much of it. Two or three sprigs read as the
-   * greenery a florist tucks in; more than that and the paper is holding a
-   * shrub. They sit behind the heads and reach further out sideways, which is
-   * what gives the silhouette its untidy edges.
+   * THE MOUTH IS AN ELLIPSE, NOT AN EDGE.
+   *
+   * A cone held open toward you shows its rim as an ellipse, and the paper in
+   * FRONT of the flowers is the near half of that rim — which dips lowest in
+   * the middle and rises to a point at each side. That single curve is the
+   * difference between a cone and a flat sheet: a straight mouth reads as
+   * folded card however the rest of the shape tapers, which is what the two
+   * earlier versions of this object both did.
+   *
+   * The corners therefore rise past the lowest blooms and stand up beside them,
+   * exactly as the two upper corners of a wrapped sheet do, and the dip in the
+   * middle is where the stems are seen going in.
    */
-  const sprigCount = Math.round(trait(seed, 170, 2, 3));
-  const sprigs: Sprig[] = Array.from({ length: sprigCount }, (_, i) => ({
-    x: `${t1(seed, 180 + i, 8, 88)}%`,
-    /* Just above the heads, so the foliage shows past them at the edges — that
-     * is where the silhouette gets its untidiness from. */
-    y: `${t1(seed, 190 + i, 20, 34)}%`,
-    length: `${t1(seed, 200 + i, 26, 42)}%`,
-    angle: `${t1(seed, 210 + i, -62, 62)}deg`,
-  }));
+  const dip = trait(seed, 30, 6, 10);
+
+  /*
+   * THE CORNERS ARE NOT SPIKES. A pure sine puts them at the very top of the
+   * box, which turns the two upper corners into points and the whole outline
+   * into a paper dart — that was the version before this one, and it read as
+   * origami rather than as a wrap. Holding them down to a third of the dip
+   * keeps the curve and loses the points.
+   */
+  const rim = Array.from({ length: 8 }, (_, i) => {
+    const across = i / 7;
+    /*
+     * Torn, but not faceted. The jitter is small because the shape being
+     * roughened is a CURVE, and a tear deep enough to compete with the curve
+     * stops reading as a torn edge and starts reading as a fold.
+     */
+    const y =
+      dip * (0.32 + 0.68 * Math.sin(Math.PI * across)) + trait(seed, 31 + i, -1.2, 1.8);
+    return `${r1(across * 100)}% ${r1(Math.max(0, y))}%`;
+  });
+
+  const taperL = trait(seed, 41, 36, 43);
+  const taperR = trait(seed, 42, 36, 43);
+
+  /*
+   * THE SIDES ARE CONCAVE, and the exponent is the whole of it.
+   *
+   * A straight line from mouth to foot is a funnel, and a funnel is a piece of
+   * hardware. Paper gathered in a fist collapses INWARD on the way down — it
+   * comes in quickly just below the rim, where there is nothing holding it out,
+   * and then runs almost parallel to the pinch. An exponent under 1 is exactly
+   * that curve, and three points a side is enough of it to read at 47px.
+   */
+  const sideAt = (f: number, taper: number, index: number) =>
+    taper * Math.pow(f, 0.78) + trait(seed, index, -1, 1.4);
+
+  const sideR = [0.28, 0.55, 0.8].map(
+    (f, i) => `${r1(100 - sideAt(f, taperR, 50 + i))}% ${r1(f * 100)}%`,
+  );
+  const sideL = [0.8, 0.55, 0.28].map(
+    (f, i) => `${r1(sideAt(f, taperL, 53 + i))}% ${r1(f * 100)}%`,
+  );
+
+  const clip = `polygon(${[
+    ...rim,
+    ...sideR,
+    `${r1(100 - taperR)}% 100%`,
+    `${r1(taperL)}% 100%`,
+    ...sideL,
+  ].join(', ')})`;
 
   return {
     blooms,
-    sprigs,
+    stems,
+    leaves,
     vars: {
       /* The wrapping is the packaging palette — see paletteOf in envelope.ts. */
       '--par-paper': palette.paper,
@@ -250,37 +564,74 @@ export function parcelStyle(token: string): ParcelStyle {
        * standing on end. This one is measured across instead, because the
        * difference in proportion is the entire tell at 47px: a bouquet that
        * happened to occupy the same footprint as an envelope would be an
-       * envelope with something drawn on it. Wide and low, and it never reaches
-       * as high as the letters do.
+       * envelope with something drawn on it.
+       *
+       * This is the PAPER's width. The bunch is drawn wider than it and stands
+       * out past both edges — see .bunch in MailObject.module.css.
        */
-      '--par-width': t1(seed, 1, 0.6, 0.72),
-      /* The paper cone's own height, as a share of the box. The blooms stand
-       * above this, which is what takes the whole object to about 0.8. */
+      '--par-width': t1(seed, 1, 0.56, 0.66),
+      /*
+       * The paper cone's own height, as a share of the box, and SHORTER than
+       * the first version's 0.42–0.5.
+       *
+       * That is the correction the whole object turned on. At half the box the
+       * paper was the largest single shape present and the brightest thing in
+       * the pigeonhole, so the eye read the paper and the flowers were a fringe
+       * on top of it. Flowers have to own the mass; the wrap is what they are
+       * standing in.
+       */
       '--par-height': paperHeight.toFixed(3),
+
+      '--par-clip': clip,
 
       /* Nothing stands quite straight in a box. Wider than the envelope's
        * range: a cone resting on a point is less settled than a flat edge. */
       '--par-tilt': `${t1(seed, 3, -3.4, 3.4)}deg`,
-      '--par-lift': `${t1(seed, 4, -2, 3)}%`,
+      /*
+       * STANDING HIGH IN ITS BOX, where the envelope sits low in one.
+       *
+       * A pigeonhole's brass number plate covers the bottom quarter of the
+       * opening. An envelope does not mind — it is one flat plane and the part
+       * behind the plate is the same as the part above it. A cone is all
+       * shape, and the shape is at the bottom; sitting it where the envelope
+       * sits put the whole taper behind the brass and left a rim above it,
+       * which on the wall read as flowers in a saucer.
+       */
+      '--par-lift': `${t1(seed, 4, -6, -1)}%`,
 
       /*
-       * The pinch. How narrow the bottom of the cone is relative to its mouth,
-       * as a percentage inset on each side — this is what makes it a wrap
-       * gathered in a fist rather than a bag.
+       * THE LAP OF THE SHEET.
+       *
+       * A florist's cone is ONE sheet wrapped round, so one edge laps over the
+       * other and the front of the cone is two planes meeting on a diagonal,
+       * not one flat face. Drawn as a second tone over the right-hand part,
+       * clipped by the paper's own outline.
+       *
+       * It is a large area of slightly different value rather than a drawn
+       * line, which is why it is the one crease that survives at 47px — a
+       * hairline there is sub-pixel and disappears, but half a cone being a
+       * shade darker than the other half does not.
        */
-      '--par-taper': `${t1(seed, 5, 26, 34)}%`,
+      '--par-seam-top': `${t1(seed, 45, 50, 68)}%`,
+      '--par-seam-foot': `${t1(seed, 46, 34, 50)}%`,
 
-      /* Where the ribbon is tied, down the cone, and how wide the bow sits. */
-      '--par-ribbon-y': `${ribbonY.toFixed(1)}%`,
+      /*
+       * THE RIBBON, AT THE NECK.
+       *
+       * Measured down from the paper's mouth, and it is tied HIGH — a florist
+       * ties where the hand holds the bunch, just under the flowers. The first
+       * version tied it at 46–60% of the paper, which is the middle of the
+       * cone, and a wide band across the middle of a tapered shape is the
+       * label on a tub. It also got narrower for the same reason.
+       */
+      '--par-ribbon-y': `${r1(ribbonY)}%`,
       /*
        * A percentage of the PAPER's height, not the whole parcel's, because the
-       * ribbon is drawn inside the paper so that the paper's clip cuts it. The
-       * paper is roughly half the parcel, so these numbers are about double
-       * what they would be measured against the whole object.
+       * ribbon is drawn inside the paper so that the paper's clip cuts it.
        */
-      '--par-ribbon-w': `${t1(seed, 7, 13, 18)}%`,
-      '--par-bow-x': `${bowX.toFixed(1)}%`,
-      '--par-bow-size': `${t1(seed, 9, 15, 22)}%`,
+      '--par-ribbon-w': `${t1(seed, 7, 7, 11)}%`,
+      '--par-bow-x': `${r1(bowX)}%`,
+      '--par-bow-size': `${t1(seed, 9, 13, 18)}%`,
 
       /*
        * WHERE THE TIE IS, IN THE WHOLE WRAP'S OWN COORDINATES.
@@ -299,23 +650,19 @@ export function parcelStyle(token: string): ParcelStyle {
        * Seeding it separately would have been simpler and would have put the
        * handle in the air above short wraps and below the paper on tall ones.
        */
-      '--tie-x': `${bowX.toFixed(1)}%`,
+      '--tie-x': `${r1(bowX)}%`,
       '--tie-y': `${((1 - paperHeight) * 100 + ribbonY * paperHeight).toFixed(1)}%`,
 
       /*
        * THE CREASES IN THE WRAP.
        *
-       * Paper gathered at one point radiates folds from it, and those folds are
-       * most of why a flat trapezoid reads as wrapped paper. Three of them, each
-       * leaning its own way, drawn as hairlines in the hand version only — at
-       * 47px they fall below a pixel and are dropped.
+       * Paper gathered at one point radiates folds from it. Hand size only: at
+       * 47px they fall below a pixel and would be noise. The lap above is what
+       * carries the same idea down to wall size.
        */
       '--par-crease-a': `${t1(seed, 10, -19, -6)}deg`,
       '--par-crease-b': `${t1(seed, 11, -5, 5)}deg`,
       '--par-crease-c': `${t1(seed, 12, 6, 19)}deg`,
-
-      /* The paper's own top edge is cut, not straight — a florist tears it. */
-      '--par-mouth': `${t1(seed, 13, 2, 6)}%`,
     },
   };
 }
