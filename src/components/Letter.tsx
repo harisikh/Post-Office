@@ -80,6 +80,14 @@ export default function Letter({
   const [direction, setDirection] = useState(1);
   /* On a re-read the ink is already dry. It starts on, and never turns on. */
   const [inked, setInked] = useState(!ceremony);
+  /*
+   * Where the two creases fall, once the page has been measured.
+   *
+   * Thirds of the sheet until then, which is where a letter is folded and
+   * where these used to sit permanently. See snapToLine() below for why they
+   * do not stay there.
+   */
+  const [creases, setCreases] = useState<[string, string]>(['33%', '66%']);
 
   /* ------------------------------------------------------------------
    * MEASURING THE LETTER INTO PAGES.
@@ -109,6 +117,40 @@ export default function Letter({
           return ruler.scrollHeight <= limit;
         }),
       );
+
+      /*
+       * WHERE THE CREASES FALL — in the gaps, never through the words.
+       *
+       * A letter is folded in thirds, so the obvious place for the two creases
+       * is a third and two thirds of the way down the sheet, and that is where
+       * they were. It is also wrong, and visibly so: a third of the way down
+       * lands wherever it lands, which on a phone was straight through a line
+       * of writing. Paper does not do that. It is folded flat and the crease
+       * runs through whatever gap it happens to meet, because the person
+       * folding it can see the lines.
+       *
+       * So each crease is moved to the nearest line boundary. That is exact
+       * rather than approximate, because the column really is a uniform grid:
+       * `pre-wrap` means the blank lines between paragraphs are line boxes of
+       * the same height as the written ones, so every gap in the letter sits
+       * at columnTop + n x lineHeight, with no exceptions to find.
+       *
+       * Half a line is the furthest either one can move — about 14px on this
+       * phone — which is well inside the slop a real fold has anyway.
+       */
+      const sheet = sheetRef.current;
+      const lineHeight = Number.parseFloat(getComputedStyle(ruler).lineHeight);
+      if (sheet !== null && Number.isFinite(lineHeight) && lineHeight > 0) {
+        const lines = Math.floor(limit / lineHeight);
+        const snapToLine = (fraction: number) => {
+          const wanted = sheet.offsetHeight * fraction - column.offsetTop;
+          /* Never on the column's own first or last edge, where it would read
+           * as a rule under the top line rather than as a fold. */
+          const step = Math.min(Math.max(Math.round(wanted / lineHeight), 1), lines - 1);
+          return `${column.offsetTop + step * lineHeight}px`;
+        };
+        setCreases([snapToLine(0.33), snapToLine(0.66)]);
+      }
       /*
        * Rotating the phone re-flows the letter, so the old page number no
        * longer points at the same words. Going back to the first page is the
@@ -246,7 +288,7 @@ export default function Letter({
       */}
       <motion.span
         className={styles.crease}
-        style={{ top: '33%' }}
+        style={{ top: creases[0] }}
         initial={{ opacity: ceremony ? 0.5 : 0.14 }}
         animate={{ opacity: 0.14 }}
         transition={settle}
@@ -254,7 +296,7 @@ export default function Letter({
       />
       <motion.span
         className={styles.crease}
-        style={{ top: '66%' }}
+        style={{ top: creases[1] }}
         initial={{ opacity: ceremony ? 0.5 : 0.14 }}
         animate={{ opacity: 0.14 }}
         transition={settle}

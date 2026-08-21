@@ -141,10 +141,11 @@ export default function ReadingGlass({ visibleBySlot, bounds }: ReadingGlassProp
         {/*
           THE FIELD OF VIEW.
 
-          Three times the lens across, so the envelope inside comes out at
-          roughly the size it is in her hand — see the note in the stylesheet on
-          why this is a big box behind a small hole rather than a small box
-          scaled up.
+          Slightly wider than the lens, so the whole of whatever is in that
+          pigeonhole sits inside the circle at about three times its size on the
+          wall — see the note in the stylesheet on why this is a big box behind
+          a small hole rather than a small box scaled up, and on what the
+          magnification was before and what it costs to change it.
         */}
         <span className={styles.field}>
           {entry !== undefined && (

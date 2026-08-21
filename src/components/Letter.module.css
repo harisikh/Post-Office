@@ -215,18 +215,37 @@
  *
  * Where someone writing a long letter by hand would have put it, in the same
  * ink, faded. Not a control: it counts pages, it does not turn them.
+ *
+ * IN THE LETTER'S OWN HAND, NOT IN THE SIGNATURE SCRIPT.
+ *
+ * It used to be set in --font-signature, which is Snell Roundhand. That face
+ * earns its place on a salutation and a signature, where there are whole words
+ * to carry the shape. A single numeral in it, at this size, is a squiggle —
+ * she cannot tell a 2 from a 3, and a page number she cannot read is worse
+ * than no page number at all, because she stops trusting the count.
+ *
+ * So it is the same old-style serif the letter itself is written in, at the
+ * small step of the scale. Still ink, still faded, still in the corner. It is
+ * simply legible now.
  * ------------------------------------------------------------------- */
 
 .folio {
   position: absolute;
   right: 12%;
+  /*
+   * Clear of the bottom edge by more than its own height, so the whole numeral
+   * is on the paper with room under it — a folio pushed against the cut edge
+   * reads as a page that got trimmed short.
+   */
   bottom: 6%;
 
   color: var(--ink-500);
-  font-family: var(--font-signature);
-  font-size: var(--text-lg);
+  font-family: var(--font-letter);
+  font-size: var(--text-sm);
   line-height: 1;
-  opacity: 0.6;
+  /* Slightly firmer than the old script, which had thick strokes to carry it
+   * at a size this one does not have. */
+  opacity: 0.72;
   pointer-events: none;
 }
 

@@ -105,47 +105,55 @@
  *
  * The obvious way to magnify is `transform: scale()` on the envelope. It is
  * also wrong here, for a reason worth writing down: a scaled element is
- * rasterised and then stretched, so the writing — which is 2.5px tall on the
- * wall — would arrive as 18px of blur, and the entire point of this object is
- * that she can READ what is under it. Laying out the envelope at its full size
- * and looking at it through a circular hole means the text is rendered at 18px
- * and is simply 18px of type. Nothing is resampled.
+ * rasterised and then stretched, so the writing would arrive as blur, and the
+ * entire point of this object is that she can READ what is under it. Laying
+ * the envelope out at its full size and looking at it through a circular hole
+ * means the text is rendered at its real size. Nothing is resampled.
  *
- * 300% of the lens puts the envelope at roughly 310 x 220 — which is, to within
- * a few pixels, the size of the envelope in her hand during the opening
- * sequence. That is not a coincidence and it is not tuning: the whole claim
- * this object makes is that she is seeing the letter as if she were holding it.
+ * ---------------------------------------------------------------------------
+ * HOW MUCH IT MAGNIFIES, AND WHY IT IS NO LONGER SIX TIMES.
+ *
+ * At 300% of the lens the envelope came out about 296 x 212 inside a 140px
+ * hole — six times its size on the wall, and less than HALF of it in view at
+ * once. What she got was a wall of cream paper with a corner of wax in it, and
+ * the line she was trying to read was somewhere outside the rim. A magnifier
+ * you have to aim, at an object you cannot see the edges of, is not a
+ * magnifier; it is a keyhole.
+ *
+ * At 135% the envelope is about 133 x 95 and the whole of it sits inside the
+ * glass with the pigeonhole's darkness around it — roughly three times wall
+ * size rather than six. There is nothing left to aim: wherever the writing
+ * sits on that particular envelope, it is in the circle.
+ *
+ * The cost is real and is the reason this number is not lower: the writing
+ * scales with the envelope, so it lands around 7px rather than 16px. That is
+ * the trade the object is making — the whole envelope, small, instead of a
+ * third of it, large. Raise this one number to trade back.
+ *
+ * ---------------------------------------------------------------------------
+ * AND IT IS CENTRED, RATHER THAN AIMED.
+ *
+ * The old offsets pointed the field at where the ink block sits on an average
+ * envelope, computed from --env-ink-top and --env-ink-left. That arithmetic
+ * only had to exist because most of the envelope was outside the glass. With
+ * all of it inside, the honest position is the middle, and the lens stops
+ * having an opinion about which part of the mail is worth looking at — which
+ * matters for the tapes, discs and bouquets on this wall, whose writing is
+ * nowhere near where an envelope's is.
  */
 .field {
   position: absolute;
-  width: 300%;
-  height: 300%;
+  width: 135%;
+  height: 135%;
 
   /*
-   * AIMED AT THE WRITING, NOT AT THE ENVELOPE.
-   *
-   * -100% on both axes would centre the envelope in the lens, which is the
-   * obvious thing and the wrong thing: the writing sits high and to the left of
-   * the paper, the way an address does, so centring the paper puts the words
-   * against the top-left of the rim with their ends outside it. A magnifier is
-   * aimed at the thing being read.
-   *
-   * Both offsets fall out of the geometry rather than being nudged into place,
-   * which is why they are written as arithmetic. The field is 3 lens-widths, so
-   * the envelope inside it is 1.5 lens-widths tall and 2.1 wide, and the ink
-   * block's centre sits at about 37% across the paper and 17% down it:
-   *
-   *   across   0.37 x 2.1 = 0.777 from the envelope's left edge, which begins
-   *            0.55 left of the lens centre → 0.227. Short by 0.273.
-   *   down     0.17 x 1.5 = 0.251 from the envelope's top edge, which begins
-   *            0.75 above the field's centre → short by about 0.44.
-   *
-   * So the field moves right by 27% of a lens and down by 44% of one. Change
-   * --env-ink-top, --env-ink-left or --env-ink-width and these two move with
-   * them; nothing else here does.
+   * Dead centre of the lens. Framer owns the transform on `.glass` and never
+   * touches this element, so a transform here is safe — see the note above on
+   * why there is none on the assembly itself.
    */
-  left: calc(-100% + 27%);
-  top: calc(-100% + 44%);
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
 }
 
 /*

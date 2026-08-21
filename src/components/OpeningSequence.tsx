@@ -432,14 +432,44 @@ export default function OpeningSequence({
 
   /* ------------------------------------------------------------------
    * STEP 7 — she draws the page out.
+   *
+   * ONE PULL IS ENOUGH, EVEN WHEN THE CONTENTS ARE STILL ARRIVING.
+   *
+   * `canDraw` is false until the sealed blob has both downloaded and
+   * decrypted, and for a letter that is five kilobytes and instant. For the
+   * disc it is nearly seventeen megabytes, and on a phone away from wifi that
+   * is several seconds — during which this used to answer a completed pull by
+   * sliding the contents back down into the sleeve and saying nothing. Pull,
+   * nothing; pull again, and now it comes. An object that ignores the first
+   * time you do a thing to it is an object that is broken.
+   *
+   * So the pull is not refused, it is REMEMBERED. The disc stays where she
+   * pulled it to — held at the top of its travel, plainly out of the sleeve
+   * and plainly not finished — and the step completes itself the moment the
+   * contents land. She does the gesture once, which is how many times a person
+   * should have to do a gesture.
+   *
+   * What has not changed is the rule the gate exists for: nothing comes out
+   * before the thing inside it has actually arrived. She never gets a blank
+   * page or a disc of nothing. She only stops being told to ask twice.
    * ---------------------------------------------------------------- */
+  const [drawWanted, setDrawWanted] = useState(false);
+
   const finishDraw = useCallback(() => {
     if (!canDraw) {
-      void drawControls.start({ y: 0, transition: snapBack });
+      setDrawWanted(true);
+      void drawControls.start({ y: -drawPull, transition: settle });
       return;
     }
     onAdvance();
-  }, [canDraw, drawControls, snapBack, onAdvance]);
+  }, [canDraw, drawControls, drawPull, settle, onAdvance]);
+
+  /* The contents arrived after she pulled. Finish the pull she already made. */
+  useEffect(() => {
+    if (!drawWanted || !canDraw || leaving) return;
+    setDrawWanted(false);
+    onAdvance();
+  }, [drawWanted, canDraw, leaving, onAdvance]);
 
   const onDrawDragEnd = useCallback(
     (_event: unknown, info: PanInfo) => {
