@@ -159,8 +159,23 @@
    */
   white-space: pre-wrap;
   overflow-wrap: break-word;
-  /* Hyphens keep a large text size from tearing holes in a narrow column. */
-  hyphens: auto;
+  /*
+   * NO HYPHENATION. A letter is written by a hand that does not break words,
+   * and a word snapped in half with a hyphen reads as a line that got cut off
+   * rather than as a line that ended. The narrow column was the argument for
+   * hyphenating; it is not worth what it costs here.
+   *
+   * Nothing is lost by turning it off. `overflow-wrap: break-word` above still
+   * catches a word too long for the column, and no word in any of these
+   * letters is: the widest is 102px against a 204px column on the smallest
+   * iPhone. Page counts are identical with it off, at every phone size.
+   *
+   * Prefixed as well as plain, because older iOS Safari only answers to the
+   * prefixed property and a letter that still hyphenates on her phone is the
+   * whole bug.
+   */
+  -webkit-hyphens: none;
+  hyphens: none;
 
   color: var(--text-on-paper);
 
