@@ -101,8 +101,32 @@ const LOAD = 0.18;
  * into a machine standing further off than her hands are, which is the same
  * thing the letter does when it goes back to the slot.
  */
-const SEAT_Y = '24%';
 const SEAT_SCALE = 0.62;
+
+/**
+ * The two differ because the two machines hold them differently, and both fall
+ * out of the same arithmetic.
+ *
+ * A CASSETTE stands in a slot and is swallowed by about a fifth, deep enough to
+ * read as inside the machine and shallow enough that its two hub windows stay
+ * above the plate — those are the position indicator (BRIEF §5.3), and a
+ * machine that hid its own indicator inside itself would have none.
+ *
+ * A DISC goes on a spindle, and the spindle passes through the hole in its
+ * middle. So it is not "a bit swallowed" at all: the hole has to arrive exactly
+ * at the plate line, which puts the whole lower half of the disc behind the
+ * brass and leaves the top half standing out of it — a bright arc rising out of
+ * the machine, which is the one thing in this room that catches the lamp.
+ *
+ *   object height (of --env-w)     tape 0.608     disc 0.795
+ *   height once seated (x 0.62)         0.377          0.493
+ *   how far its bottom must fall        0.145          0.347
+ *   as a percentage of its height        24%            44%
+ *
+ * Percentages of the object's own height, so both hold on any screen with no
+ * measurement, no media query and no resize listener anywhere.
+ */
+const SEAT_Y: Record<string, string> = { tape: '24%', disc: '44%' };
 
 interface HeldObjectProps {
   entry: WallEntry;
@@ -250,7 +274,7 @@ export default function HeldObject({
           ? { y: 260, scale: 0.8, opacity: 0 }
           : loaded
             ? /* Into the well. See SEAT_Y above for where these two come from. */
-              { y: SEAT_Y, scale: SEAT_SCALE, opacity: 1 }
+              { y: SEAT_Y[type] ?? '24%', scale: SEAT_SCALE, opacity: 1 }
             : { y: 0, scale: 1, opacity: 1 }
       }
       transition={

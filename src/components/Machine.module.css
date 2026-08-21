@@ -402,3 +402,217 @@
     inset -5px -5px 8px rgba(44, 30, 8, 0.85),
     0 3px 6px rgba(8, 4, 1, 0.8);
 }
+
+/* ---------------------------------------------------------------------
+ * THE OTHER WAY IN — the disc, on a spindle, under a lamphouse.
+ *
+ * Same cabinet, same case, same lever, same key. Only the top of the machine
+ * and the left-hand fitting change, which is the whole argument for this being
+ * one object rather than two (see the note at the top of Machine.tsx).
+ * ------------------------------------------------------------------- */
+
+/*
+ * The well the disc sits down into. Wider and shallower than the cassette's
+ * mouth, and curved, because what drops into it is round — a rectangular slot
+ * with a disc standing in it would read as a disc that had been posted.
+ */
+.well {
+  position: absolute;
+  top: 0;
+  left: 50%;
+  width: min(46vw, 178px);
+  height: 15px;
+  margin-left: calc(min(46vw, 178px) / -2);
+
+  background-color: var(--recess-bg);
+  border-radius: 0 0 50% 50% / 0 0 100% 100%;
+
+  box-shadow:
+    inset 0 6px 10px rgba(8, 4, 1, 0.95),
+    inset 0 0 0 1px rgba(20, 12, 3, 0.9),
+    0 1px 0 rgba(212, 177, 99, 0.4);
+}
+
+/*
+ * THE SPINDLE, standing through the hole in the middle of the disc.
+ *
+ * Sits exactly on the plate line, because that is where HeldObject puts the
+ * disc's hole — the two solve against the same --deck-plate and neither guesses
+ * about the other. It is drawn by the machine, so it is IN FRONT of the disc,
+ * which is what a spindle through a hole looks like.
+ */
+.spindle {
+  position: absolute;
+  bottom: var(--deck-plate);
+  left: 50%;
+
+  width: 15px;
+  height: 15px;
+  margin: 0 0 -7.5px -7.5px;
+  z-index: 2;
+
+  background-color: var(--brass-600);
+  border-radius: var(--radius-round);
+  box-shadow:
+    inset 2px 2px 3px rgba(245, 222, 160, 0.4),
+    inset -2px -3px 4px rgba(44, 30, 8, 0.85),
+    0 1px 3px rgba(8, 4, 1, 0.8);
+}
+
+/* The turned pip on top of it, which is what actually locates the disc. */
+.spindleTip {
+  position: absolute;
+  inset: 4px;
+
+  background-color: var(--brass-400);
+  border-radius: var(--radius-round);
+  box-shadow:
+    inset 1px 1px 0 rgba(232, 205, 139, 0.55),
+    inset -1px -1px 2px rgba(8, 4, 1, 0.7);
+}
+
+/* ---------------------------------------------------------------------
+ * THE LAMPHOUSE — where the horn stands on the other side of the cabinet.
+ * ------------------------------------------------------------------- */
+
+.lamphouse {
+  position: absolute;
+  bottom: calc(var(--deck-plate) - 4px);
+  left: 50%;
+  margin-left: calc(var(--deck-w) / -2 + 10px);
+
+  width: clamp(54px, 16vw, 72px);
+  height: clamp(46px, 13svh, 64px);
+
+  background-color: var(--brass-800);
+  border-radius: var(--radius-sm) var(--radius-lg) var(--radius-sm) var(--radius-sm);
+
+  /* A heavy cast box: lit along the top edge, in its own shadow below. */
+  box-shadow:
+    inset 0 1px 0 rgba(212, 177, 99, 0.5),
+    inset 0 -5px 9px rgba(8, 4, 1, 0.85),
+    inset 22px 0 26px -18px rgba(8, 4, 1, 0.7),
+    inset -22px 0 26px -18px rgba(8, 4, 1, 0.7),
+    0 3px 9px rgba(8, 4, 1, 0.7);
+
+  pointer-events: auto;
+}
+
+/*
+ * The louvres cut in the side of it, because a lamphouse gets hot.
+ *
+ * repeating-linear-gradient of hard-edged stripes, exactly as the press's
+ * knurling is: no soft ramp anywhere in it and no colour blending into another,
+ * so it is a cut pattern rather than the gradient BRIEF §4 rules out.
+ */
+.vent {
+  position: absolute;
+  inset: 8px auto 10px 8px;
+  width: 13px;
+
+  background-image: repeating-linear-gradient(
+    180deg,
+    rgba(8, 4, 1, 0.85) 0,
+    rgba(8, 4, 1, 0.85) 2px,
+    rgba(212, 177, 99, 0.22) 2px,
+    rgba(212, 177, 99, 0.22) 4px
+  );
+  border-radius: var(--radius-hairline);
+}
+
+/*
+ * THE LENS, aimed up and across at the wall.
+ *
+ * Dark glass until the lamp is lit. There is no animation on it beyond the
+ * colour change — what it is saying is a state, not a motion, so it survives
+ * reduce-motion intact and says the same thing either way.
+ */
+.lens {
+  position: absolute;
+  top: 9px;
+  right: 8px;
+
+  width: 26px;
+  height: 26px;
+
+  background-color: var(--wood-950);
+  border-radius: var(--radius-round);
+  box-shadow:
+    inset 0 2px 4px rgba(8, 4, 1, 0.9),
+    inset 0 0 0 2px var(--brass-600),
+    0 1px 0 rgba(212, 177, 99, 0.3);
+
+  transition: background-color var(--dur-slow) var(--ease-settle),
+    box-shadow var(--dur-slow) var(--ease-settle);
+}
+
+/*
+ * Burning. The only thing in this room allowed to be near the brightness of the
+ * bulb itself, because it IS a bulb — and it is still held under the pendant
+ * lamp's own value, so tokens.css §1's rule that nothing out-glows the bulb
+ * holds even here.
+ */
+.lit {
+  background-color: var(--light-core);
+  box-shadow:
+    inset 0 0 6px 2px rgba(255, 185, 107, 0.9),
+    inset 0 0 0 2px var(--brass-400),
+    0 0 14px 4px rgba(255, 215, 155, 0.45),
+    0 0 34px 14px rgba(255, 185, 107, 0.22);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .lens {
+    transition: none;
+  }
+}
+
+/* ---------------------------------------------------------------------
+ * THE PICTURE, THROWN ONTO THE WALL.
+ *
+ * Between the darkened room and the machine, which is where a thrown picture
+ * is: the cabinet and the disc are in the foreground and the wall is behind
+ * them. See the long note in Machine.tsx about why this is its own component
+ * and why the fit is `contain`.
+ *
+ * The bottom edge stops above the deck plate, so the beam lands on wall rather
+ * than on the machine standing in front of it.
+ * ------------------------------------------------------------------- */
+
+.screen {
+  position: absolute;
+  top: 0;
+  left: 0;
+  right: 0;
+  bottom: calc(var(--deck-plate) + var(--space-4));
+  z-index: 1;
+
+  display: flex;
+  align-items: center;
+  justify-content: center;
+
+  /* A picture on a wall is not something you can pick up. Taps go past it to
+   * the room underneath, which sets the disc down — the same as anywhere else
+   * around the edges of the stage. */
+  pointer-events: none;
+}
+
+/*
+ * `contain`, so the whole frame is thrown and nothing is cropped — a portrait
+ * film fills the height, a landscape one fills the width, and neither loses an
+ * edge. The letterboxing is transparent, so what is left on the wall is a lit
+ * rectangle of picture and no bars anywhere.
+ */
+.screen video {
+  max-width: 100%;
+  max-height: 100%;
+  width: 100%;
+  height: 100%;
+  object-fit: contain;
+
+  /* The light spilling off the picture onto the plaster around it. Built from
+   * the same stacked rings as the lamp's own pool in tokens.css §4, so the
+   * projection is lit by the room's vocabulary rather than by a new one. */
+  filter: drop-shadow(0 0 30px rgba(255, 185, 110, 0.16))
+    drop-shadow(0 0 90px rgba(255, 170, 96, 0.08));
+}

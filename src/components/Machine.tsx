@@ -1,5 +1,5 @@
 import type { KeyboardEvent } from 'react';
-import { useCallback, useEffect } from 'react';
+import { useCallback, useEffect, useRef } from 'react';
 import { motion, useAnimationControls } from 'framer-motion';
 
 import type { Deck } from '../data/useDeck';
@@ -66,6 +66,9 @@ import styles from './Machine.module.css';
  */
 
 interface MachineProps {
+  /** Which of the two ways in is open. It decides the top of the cabinet and
+   *  nothing else — the case, the lever and the eject key are shared. */
+  kind: 'tape' | 'disc';
   /** The transport. This component draws it and owns none of it. */
   deck: Deck;
   /** False while the cabinet is on its way back down into the counter. */
@@ -77,7 +80,14 @@ interface MachineProps {
   onEject: () => void;
 }
 
-export default function Machine({ deck, raised, leaving, prefersReduced, onEject }: MachineProps) {
+export default function Machine({
+  kind,
+  deck,
+  raised,
+  leaving,
+  prefersReduced,
+  onEject,
+}: MachineProps) {
   const arm = useAnimationControls();
 
   /*
@@ -151,9 +161,13 @@ export default function Machine({ deck, raised, leaving, prefersReduced, onEject
           simply disappears at the plate line, which is what going into a slot
           looks like. Same trick as the pigeonhole's front lip.
         */}
-        <div className={styles.mouth} aria-hidden="true">
-          <span className={styles.mouthLip} />
-        </div>
+        {kind === 'tape' ? (
+          <div className={styles.mouth} aria-hidden="true">
+            <span className={styles.mouthLip} />
+          </div>
+        ) : (
+          <div className={styles.well} aria-hidden="true" />
+        )}
 
         {/* The maker's bead cast across the front of the case. */}
         <span className={styles.bead} aria-hidden="true" />
@@ -170,7 +184,13 @@ export default function Machine({ deck, raised, leaving, prefersReduced, onEject
           type="button"
           className={styles.key}
           onPointerDown={eject}
-          aria-label={deck.loaded ? 'Eject the tape' : 'Put the machine away'}
+          aria-label={
+            deck.loaded
+              ? kind === 'tape'
+                ? 'Eject the tape'
+                : 'Take the disc off the spindle'
+              : 'Put the machine away'
+          }
         >
           <span className={styles.keyFace} aria-hidden="true" />
         </button>
@@ -185,12 +205,47 @@ export default function Machine({ deck, raised, leaving, prefersReduced, onEject
         rules out, and the lever and the turning spools already say plainly
         that the machine is running.
       ---------------------------------------------------------------- */}
-      <div className={styles.horn} aria-hidden="true">
-        <span className={styles.hornNeck} />
-        <span className={styles.hornBell}>
-          <span className={styles.hornMouth} />
-        </span>
-      </div>
+      {kind === 'tape' ? (
+        <div className={styles.horn} aria-hidden="true">
+          <span className={styles.hornNeck} />
+          <span className={styles.hornBell}>
+            <span className={styles.hornMouth} />
+          </span>
+        </div>
+      ) : (
+        /* ----------------------------------------------------------------
+          THE LAMPHOUSE — the same corner of the cabinet, doing the other job.
+
+          It stands exactly where the horn stands, because it is the same
+          cabinet with another function rather than a second object (see the
+          note at the top of this file). A brass box with a lens in it, aimed
+          up and across at the wall of the post office.
+
+          The lens is lit while the lamp is on and dark when it is not. That is
+          not decoration: it is the one place on the machine that says the lamp
+          is burning, and it follows `started` rather than `running` for the
+          same reason the picture does — a projector whose lamp went out every
+          time the film was paused would strobe the room.
+        ---------------------------------------------------------------- */
+        <div className={styles.lamphouse} aria-hidden="true">
+          <span className={styles.vent} />
+          <span className={`${styles.lens}${deck.started ? ` ${styles.lit}` : ''}`} />
+        </div>
+      )}
+
+      {/*
+        THE SPINDLE, through the hole in the middle of the disc.
+
+        Drawn by the machine and therefore in front of the disc, which is
+        exactly right for a spindle: what she sees is the brass boss standing
+        proud through the hole. HeldObject seats the disc so its hole lands on
+        this line — see SEAT_Y there.
+      */}
+      {kind === 'disc' && (
+        <div className={styles.spindle} aria-hidden="true">
+          <span className={styles.spindleTip} />
+        </div>
+      )}
 
       {/* ----------------------------------------------------------------
         THE LEVER, on the right of the well.
@@ -211,11 +266,111 @@ export default function Machine({ deck, raised, leaving, prefersReduced, onEject
         onPointerDown={pull}
         onKeyDown={onKey}
         disabled={!deck.loaded}
-        aria-label={deck.running ? 'Stop the tape' : 'Start the tape'}
+        aria-label={
+          kind === 'tape'
+            ? deck.running
+              ? 'Stop the tape'
+              : 'Start the tape'
+            : deck.running
+              ? 'Stop the projector'
+              : 'Start the projector'
+        }
       >
         <span className={styles.leverArm} aria-hidden="true" />
         <span className={styles.leverKnob} aria-hidden="true" />
       </motion.button>
     </motion.div>
+  );
+}
+
+/* ===========================================================================
+ * THE PICTURE, ON THE WALL OF THE POST OFFICE.
+ *
+ * BRIEF §5.3 chose projection over a peephole for one reason and states it
+ * plainly: "a video of me is the one item on the wall where size is the whole
+ * point; a peephole would shrink it to a coin she squints at". So this fills
+ * the frame, and everything about how it is sized follows from that.
+ *
+ * ---------------------------------------------------------------------------
+ * IT IS A SEPARATE COMPONENT BECAUSE IT LIVES ON THE OTHER SIDE OF THE ROOM.
+ *
+ * The cabinet is in the foreground, above the disc, at the bottom of the stage.
+ * The picture is on the wall BEHIND both of them. They cannot be the same
+ * element — a projector that drew its own picture would be drawing it in front
+ * of itself.
+ *
+ * So LetterStage renders this between the darkened room and the machine, which
+ * is where a thrown picture actually is.
+ *
+ * ---------------------------------------------------------------------------
+ * `object-fit: contain`, AND THAT IS WHAT FILLING THE FRAME MEANS.
+ *
+ * The one video this was built for is portrait phone footage, 720 by 1280, and
+ * the brief promises landscape has to work too. Those two want opposite things
+ * from `cover`: on a portrait phone, a portrait film under `cover` is nearly
+ * right and a landscape film has most of itself cropped away — which is the one
+ * outcome §5.3 rules out by name.
+ *
+ * `contain` is also what a projector does. A beam is the shape of what is in
+ * the gate; it does not crop the film to fit the wall, it throws the whole
+ * frame as large as the wall allows. The letterboxing is transparent rather
+ * than black, so what she sees is a lit rectangle of picture on a dark wall and
+ * no bars anywhere. A portrait film lands about 370 by 660 on a phone. A
+ * landscape one lands full width. Both are as large as the room permits, which
+ * is the promise.
+ *
+ * ---------------------------------------------------------------------------
+ * THE ELEMENT IS MOVED HERE, NOT CREATED HERE.
+ *
+ * useDeck built it, because `load()` has to set `src` synchronously and owns
+ * the one object URL. This appends that element into the beam and takes it out
+ * again on the way past. It never creates one, never sets a source on one, and
+ * never revokes anything — there is exactly one place in this project that
+ * holds decrypted bytes and this is not it.
+ *
+ * It carries no `controls` attribute and it never will. `playsInline` is set on
+ * it in useDeck, twice, because without it iOS takes the video fullscreen and
+ * puts Apple's own transport bar over it — which is precisely the visible media
+ * control §5.3 forbids, arriving by default, on the one device that matters.
+ * ========================================================================= */
+
+interface ProjectionProps {
+  /** The element the picture comes out of, or null before a disc is loaded. */
+  video: HTMLVideoElement | null;
+  /** The lamp. Not the transport — see `started` in useDeck.ts. */
+  lit: boolean;
+  prefersReduced: boolean;
+}
+
+export function Projection({ video, lit, prefersReduced }: ProjectionProps) {
+  const beam = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const box = beam.current;
+    if (box === null || video === null) return undefined;
+
+    box.appendChild(video);
+    return () => {
+      /* Guarded, because React owns this div and something else may already
+       * have taken the element back — removing a child that is not ours throws,
+       * and a throw in a cleanup takes the whole stage down with it. */
+      if (video.parentNode === box) box.removeChild(video);
+    };
+  }, [video]);
+
+  return (
+    <motion.div
+      ref={beam}
+      className={styles.screen}
+      initial={{ opacity: 0 }}
+      animate={{ opacity: lit ? 1 : 0 }}
+      /*
+       * A lamp coming up to temperature, not a fade-in. Slow enough to feel
+       * like something warming, and it happens exactly twice — once when she
+       * first pulls the lever and once when she takes the disc off the spindle.
+       */
+      transition={prefersReduced ? { duration: 0 } : { duration: 0.9, ease: [0.16, 1, 0.3, 1] }}
+      aria-hidden="true"
+    />
   );
 }

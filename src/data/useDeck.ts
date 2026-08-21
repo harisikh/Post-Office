@@ -63,6 +63,17 @@ export interface Deck {
   loaded: boolean;
   /** True while the transport is actually running. */
   running: boolean;
+  /**
+   * True from the first time the lever is pulled until the object is ejected.
+   *
+   * The lamp, rather than the transport. A projector that went dark every time
+   * she paused would strobe the whole room on and off around her, and a real
+   * one does not — the lamp stays lit and the picture stops moving. So the
+   * picture and the room's dimming both follow this and not `running`, which
+   * means each of them transitions exactly twice: on at the first pull of the
+   * lever, off when she takes the disc out.
+   */
+  started: boolean;
   /** 0 at the head of the tape, 1 at the end. What the reels are reading. */
   position: number;
   /**
@@ -88,6 +99,7 @@ export interface Deck {
 export function useDeck(asset: SealedAsset | null): Deck {
   const [loaded, setLoaded] = useState(false);
   const [running, setRunning] = useState(false);
+  const [started, setStarted] = useState(false);
   const [position, setPosition] = useState(0);
 
   /* The media element, the object URL, and the rewind's frame handle. Refs
@@ -144,6 +156,7 @@ export function useDeck(asset: SealedAsset | null): Deck {
     drop();
     setLoaded(false);
     setRunning(false);
+    setStarted(false);
     setPosition(0);
   }, [asset, drop]);
 
@@ -219,9 +232,10 @@ export function useDeck(asset: SealedAsset | null): Deck {
        * wordless refusal a wrong password gets (BRIEF §8.1) — there is nothing
        * in this project that could report it and nothing that should.
        */
-      const started = element.play();
-      if (started !== undefined) void started.catch(() => undefined);
+      const begun = element.play();
+      if (begun !== undefined) void begun.catch(() => undefined);
       setRunning(true);
+      setStarted(true);
     } else {
       element.pause();
       setRunning(false);
@@ -234,6 +248,7 @@ export function useDeck(asset: SealedAsset | null): Deck {
     setVideo(null);
     setLoaded(false);
     setRunning(false);
+    setStarted(false);
     setPosition(0);
   }, [drop]);
 
@@ -306,7 +321,7 @@ export function useDeck(asset: SealedAsset | null): Deck {
     };
   }, [loaded]);
 
-  return { loaded, running, position, video, load, toggle, eject };
+  return { loaded, running, started, position, video, load, toggle, eject };
 }
 
 /**

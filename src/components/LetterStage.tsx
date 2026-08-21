@@ -9,7 +9,7 @@ import { spools, useDeck } from '../data/useDeck';
 import OpeningSequence from './OpeningSequence';
 import Letter from './Letter';
 import HeldObject from './HeldObject';
-import Machine from './Machine';
+import Machine, { Projection } from './Machine';
 import styles from './LetterStage.module.css';
 
 /**
@@ -343,20 +343,8 @@ export default function LetterStage({
    * counter when the recording is ready reads as the room getting on with it,
    * where a brass lever that refuses to move would read as a broken machine.
    * ---------------------------------------------------------------- */
-  /*
-   * A DISC IS DELIBERATELY NOT WIRED UP YET, AND THIS LINE IS THE SEAM.
-   *
-   * The transport in useDeck.ts already builds a <video> for one and the cabinet
-   * already has room on its other side for the lamphouse — but BRIEF §5.3 says a
-   * disc PROJECTS, filling the frame, and that is the whole reason projection
-   * was chosen over a peephole. A disc that loaded into this machine today would
-   * play its soundtrack out of the horn with no picture anywhere, which is worse
-   * than a disc that does not load: it would work.
-   *
-   * So it stays null until the lamphouse is built, and until then no disc on the
-   * wall raises a machine at all. The line to change is this one.
-   */
-  const wants: SealedAsset['kind'] | null = type === 'tape' ? 'audio' : null;
+  const wants: SealedAsset['kind'] | null =
+    type === 'tape' ? 'audio' : type === 'disc' ? 'video' : null;
 
   const asset = useMemo(() => {
     if (wants === null || payload === null) return null;
@@ -380,6 +368,17 @@ export default function LetterStage({
   /* A machine on the counter, with its slot open and nothing in it. */
   const machine = asset !== null && phase === 'inHand';
   const reels = spools(deck.position);
+
+  /*
+   * THE ROOM GOING DARK FOR THE PICTURE.
+   *
+   * Follows the LAMP and not the transport — `started`, not `running`. A room
+   * that came back up every time she paused would flash the whole post office
+   * on and off around her, and a projectionist does not put the house lights up
+   * between reels. So it happens exactly twice: down when she first pulls the
+   * lever, and up when she takes the disc off the spindle.
+   */
+  const projecting = type === 'disc' && deck.started;
 
   /*
    * Whether the box at the bottom of the stage is her pigeonhole or her
@@ -421,12 +420,47 @@ export default function LetterStage({
       <motion.div
         className={styles.dim}
         initial={{ opacity: 0 }}
-        animate={{ opacity: leaving ? 0 : 1 }}
-        transition={{ duration: prefersReduced ? 0 : 0.55, ease: [0.16, 1, 0.3, 1] }}
-        /* Tapping the room around the letter sets it down. Also physical. */
-        onPointerDown={close}
+        animate={{
+          opacity: leaving ? 0 : 1,
+          /*
+           * The room itself, going down for the picture and coming back after
+           * (BRIEF §5.3). Not a second scrim laid over the first — the same
+           * darkness this stage already has, drawn deeper, so there is one
+           * thing dimming the room rather than two that have to agree.
+           */
+          backgroundColor: projecting ? 'rgba(6, 3, 1, 0.95)' : 'rgba(12, 7, 3, 0.72)',
+        }}
+        transition={{ duration: prefersReduced ? 0 : 0.9, ease: [0.16, 1, 0.3, 1] }}
+        /*
+         * Tapping the room around the letter sets it down. Also physical.
+         *
+         * NOT WHILE SOMETHING IS IN THE MACHINE, and that exception is not a
+         * special case so much as the same rule read correctly. A letter in her
+         * hand is put down by putting it down; a tape in a deck is not hers to
+         * put down until she has taken it out, and the eject key is how she
+         * does that. Without this, a stray touch on the wall halfway through a
+         * projected film — which is most of the screen, deliberately, because
+         * §5.3 wants it filling the frame — would end the whole thing.
+         *
+         * Escape still closes, from a keyboard, which is the one hand that
+         * cannot press a brass key.
+         */
+        onPointerDown={deck.loaded ? undefined : close}
         aria-hidden="true"
       />
+
+      {/*
+        THE PICTURE, ON THE WALL BEHIND THE MACHINE.
+
+        Here, between the darkened room and everything she is holding, because
+        that is where a thrown picture actually is — the cabinet and the disc
+        are in the foreground and the wall is behind them. See the long note in
+        Machine.tsx about the fit and about why the element is moved here rather
+        than created here.
+      */}
+      {type === 'disc' && (
+        <Projection video={deck.video} lit={deck.started} prefersReduced={prefersReduced} />
+      )}
 
       {/*
         THE WAY BACK, AT THE BOTTOM EDGE.
@@ -454,8 +488,28 @@ export default function LetterStage({
       <motion.div
         className={styles.slot}
         initial={{ y: '46%', opacity: 0 }}
-        animate={{ y: leaving ? '46%' : '0%', opacity: leaving ? 0 : 1 }}
-        transition={{ duration: prefersReduced ? 0 : 0.62, ease: [0.32, 0.08, 0.24, 1] }}
+        /*
+         * IT GOES OUT WITH THE ROOM WHILE THE PROJECTOR IS RUNNING.
+         *
+         * Not a z-index fix dressed up as a mood. The box is a 270px slab of
+         * dark timber standing between her and the wall, and the picture is
+         * thrown ONTO that wall — so with it lit, the drawer would take a bite
+         * out of the bottom of the image, which is the one outcome §5.3 rules
+         * out by name when it chose projection over a peephole.
+         *
+         * Going dark is also simply what happens. The room has been taken down
+         * for the film and the drawer is part of the room; a piece of furniture
+         * that stayed lit while everything around it went out would be the only
+         * thing in here not obeying the lamp.
+         */
+        animate={{
+          y: leaving ? '46%' : '0%',
+          opacity: leaving || projecting ? 0 : 1,
+        }}
+        transition={{
+          duration: prefersReduced ? 0 : projecting ? 0.9 : 0.62,
+          ease: [0.32, 0.08, 0.24, 1],
+        }}
         aria-hidden="true"
       >
         <div className={styles.slotBack} />
@@ -621,6 +675,7 @@ export default function LetterStage({
       ---------------------------------------------------------------- */}
       {machine && (
         <Machine
+          kind={type === 'disc' ? 'disc' : 'tape'}
           deck={deck}
           raised={deckUp}
           leaving={leaving}
