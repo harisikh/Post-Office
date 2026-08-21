@@ -18,38 +18,91 @@ import styles from './HeldObject.module.css';
  * downward gesture to put it away, same refusal to be a dialog.
  *
  * ---------------------------------------------------------------------------
- * THIS IS THE SEAM, AND IT IS SUPPOSED TO BE VISIBLE.
+ * THE SEAM THAT WAS LEFT HERE IS NOW CLOSED, AND IT COST ONE PROP.
  *
- * BRIEF §5.3 does not end here. A tape and a disc go to a machine that lives in
- * the room — a brass cabinet whose slot swallows the cassette with a mechanical
- * click, and a lantern that throws the picture onto the wall of the post office
- * itself. That machine is the next session's work, and this session builds no
- * part of it.
+ * This file used to end with the object in her hand and nowhere to take it,
+ * because BRIEF §5.3's machine had not been built. That note promised the
+ * machine would add exactly one thing she could do with what she is holding —
+ * carry it to the counter — and that nothing here would have to be undone.
  *
- * The restraint is the point rather than a shortfall. The obvious way to make
- * this feel finished today is an `<audio>` tag under the cassette, and it is
- * precisely what §5.3 forbids — "never a `<video>` or `<audio>` tag sitting on
- * top of the page" — and §9 forbids again for collectibles. A stand-in that
- * works is a stand-in that stays.
+ * That is what happened. The object is unchanged, its arrival is unchanged, the
+ * put-back gesture is unchanged, and the spoken description gained a clause.
+ * What is new is that when a machine is standing open below her hands, the same
+ * downward gesture hands the object to the machine instead of to the box.
  *
- * So what she gets today is honest and complete on its own terms: the object,
- * at hand size, lit, with the handwriting on its label finally legible. That
- * label is a real thing to have arrived at — BRIEF §5.3 puts the title or the
- * date there, so a tape she has opened tells her what it is even before there
- * is anything to play it on.
+ * ---------------------------------------------------------------------------
+ * WHY THAT IS NOT DOWN MEANING TWO THINGS.
  *
- * WHAT THE NEXT SESSION HAS TO ADD, AND WHAT IT DOES NOT.
+ * LetterStage's rule is that downward means put it back, and it is the rule the
+ * whole opening ceremony rests on. This does not add a second meaning to it; it
+ * states the rule the way it was always true: DOWN MEANS GIVE IT TO WHATEVER IS
+ * BELOW YOU.
  *
- * It adds one more thing she can do with what she is holding: carry it to the
- * counter. Everything below stays — the object, its arrival, the put-back
- * gesture, the spoken description. The decrypted bytes are already waiting in
- * `payload.assets`, and src/data/sealed.ts has the one function that turns one
- * into a Blob the browser will play. Nothing here has to be undone.
+ * The machine and the box are never below her at the same time. While the
+ * cabinet is up, the thing under her hands is an open brass well with a slot in
+ * it. While it is down, the thing under her hands is the drawer. The eject key
+ * is what moves between those two states — and it works on an empty machine as
+ * well as a loaded one, so putting a tape back without playing it is one press
+ * and then the same downward gesture as everything else.
+ *
+ * ---------------------------------------------------------------------------
+ * THE CASSETTE IS NEVER HANDED OVER TO ANOTHER COMPONENT.
+ *
+ * It would have been natural for the machine to draw the tape once it is
+ * loaded, and it would have been wrong: two components drawing the same object
+ * at the same place is one frame of the wrong one, some day, on her phone.
+ *
+ * So this element keeps the cassette for its whole life. Loading is this
+ * element animating down and back — scaling as it goes, because it is moving
+ * away from her into the machine — and the machine's case is simply drawn OVER
+ * its lower edge, which is the same trick the pigeonhole plays with its front
+ * lip and the stamp-wheel plays with its bed. There is no clip, no overflow and
+ * no handoff. See --deck-plate in LetterStage.module.css, which is the one line
+ * both components solve against.
  */
 
 /** How far she has to drag before putting it back takes. */
 const PUT_BACK = 0.3;
 const FLICK = 420;
+
+/**
+ * How far she has to push before the machine takes it.
+ *
+ * Shorter than PUT_BACK on purpose. Putting a thing away is a decision and
+ * should want a committed gesture; pushing a cassette into a slot that is
+ * already open under it is a nudge, and a well that demanded a third of the
+ * object's height before it would accept anything would feel like a machine
+ * fighting her.
+ */
+const LOAD = 0.18;
+
+/**
+ * WHERE THE CASSETTE COMES TO REST IN THE WELL, AND WHY IT IS A PERCENTAGE.
+ *
+ * Both numbers are of the object's own height, so they hold on any screen
+ * without a measurement, a media query or a resize listener anywhere. The
+ * arithmetic behind the 24, in fractions of --env-w:
+ *
+ *   resting bottom          0.420          (--env-w * 0.42, see .held below)
+ *   the deck plate          0.320          (--deck-plate, LetterStage.module.css)
+ *   object height           0.608
+ *   height once seated      0.608 * 0.62 = 0.377
+ *   swallowed by the slot   0.377 * 0.12 = 0.045
+ *   seated bottom           0.320 - 0.045 = 0.275
+ *   therefore it drops      0.420 - 0.275 = 0.145  =  24% of 0.608
+ *
+ * The 12% swallow is not a guess either. It has to be deep enough to read as
+ * inside the machine — it comes to about the depth of the mouth's own cut — and
+ * shallow enough that the two hub windows stay above the plate, because those
+ * are the position indicator (BRIEF §5.3) and a machine that hides its own
+ * indicator inside itself would be a machine with no indicator.
+ *
+ * The scale is not a cassette shrinking. It is a cassette moving away from her
+ * into a machine standing further off than her hands are, which is the same
+ * thing the letter does when it goes back to the slot.
+ */
+const SEAT_Y = '24%';
+const SEAT_SCALE = 0.62;
 
 interface HeldObjectProps {
   entry: WallEntry;
@@ -63,6 +116,20 @@ interface HeldObjectProps {
   ceremony: boolean;
   leaving: boolean;
   prefersReduced: boolean;
+  /**
+   * True while a machine is standing open below her hands (BRIEF §5.3). It
+   * changes exactly one thing: what the downward gesture hands the object to.
+   * Absent or false and this component behaves precisely as it did before the
+   * machine existed, which is what a bouquet always gets.
+   */
+  mouthOpen?: boolean;
+  /** True once it is seated in the machine. It stops being draggable. */
+  loaded?: boolean;
+  /** How full each spool is, while the transport is running. Tapes only. */
+  spoolL?: string;
+  spoolR?: string;
+  /** She pushed it into the slot. */
+  onLoad?: () => void;
   onPutBack: () => void;
   onGone: () => void;
 }
@@ -76,19 +143,32 @@ interface HeldObjectProps {
  * is no machine on the counter — and withholding it here would leave a screen
  * reader hunting for a control that does not exist.
  */
-function spoken(entry: WallEntry, title: string | undefined): string {
+function spoken(
+  entry: WallEntry,
+  title: string | undefined,
+  mouthOpen: boolean,
+  loaded: boolean,
+): string {
   const named = title === undefined ? '' : `, labelled “${title}”`;
+  const type = itemTypeOf(entry);
 
-  switch (itemTypeOf(entry)) {
-    case 'bouquet':
-      return 'A bunch of flowers, unwrapped. Drag it down to put it back.';
-    case 'tape':
-      return `A cassette${named}. There is nothing in the room to play it on yet. Drag it down to put it back.`;
-    case 'disc':
-      return `A disc${named}. There is nothing in the room to play it on yet. Drag it down to put it back.`;
-    default:
-      return 'Drag it down to put it back.';
+  if (type === 'bouquet') return 'A bunch of flowers, unwrapped. Drag it down to put it back.';
+
+  const thing = type === 'tape' ? `A cassette${named}` : `A disc${named}`;
+
+  /*
+   * Once it is in the machine this element is no longer the thing she acts on —
+   * the lever and the eject key are, and both are ordinary buttons a screen
+   * reader will find and announce for itself. Saying anything more here would
+   * be describing controls that are already described.
+   */
+  if (loaded) return `${thing}, loaded in the machine.`;
+
+  if (mouthOpen) {
+    return `${thing}. The machine is open below it. Drag it down to load it.`;
   }
+
+  return `${thing}. Drag it down to put it back.`;
 }
 
 export default function HeldObject({
@@ -97,6 +177,11 @@ export default function HeldObject({
   ceremony,
   leaving,
   prefersReduced,
+  mouthOpen = false,
+  loaded = false,
+  spoolL,
+  spoolR,
+  onLoad,
   onPutBack,
   onGone,
 }: HeldObjectProps) {
@@ -123,9 +208,23 @@ export default function HeldObject({
   const onDragEnd = useCallback(
     (_event: unknown, info: PanInfo) => {
       const height = ref.current?.offsetHeight ?? 300;
-      if (info.offset.y > height * PUT_BACK || info.velocity.y > FLICK) onPutBack();
+      /*
+       * ONE GESTURE, AND WHAT IS BELOW HER DECIDES WHAT IT MEANS.
+       *
+       * There is no second gesture here and no modifier on the first. The
+       * downward drag is the same drag it always was; when a machine is
+       * standing open under her hands it is the machine that receives the
+       * object, and when there is no machine it is the box. See the note at the
+       * top of this file about why that is the rule holding rather than the
+       * rule being bent.
+       */
+      const threshold = mouthOpen ? LOAD : PUT_BACK;
+      if (info.offset.y <= height * threshold && info.velocity.y <= FLICK) return;
+
+      if (mouthOpen) onLoad?.();
+      else onPutBack();
     },
-    [onPutBack],
+    [mouthOpen, onLoad, onPutBack],
   );
 
   const stopBubble = useCallback((event: PointerEvent) => event.stopPropagation(), []);
@@ -133,7 +232,7 @@ export default function HeldObject({
   return (
     <motion.div
       ref={ref}
-      className={`${styles.held} ${styles[type]}`}
+      className={`${styles.held} ${styles[type]}${loaded ? ` ${styles.seated}` : ''}`}
       /*
        * It comes UP, out of the wrapping it was in, and settles. The travel is
        * short and the ease is the paper one, because this is the same hand
@@ -147,14 +246,29 @@ export default function HeldObject({
        */
       initial={ceremony ? { y: 90, scale: 0.84, opacity: 0 } : { y: 40, scale: 1, opacity: 0 }}
       animate={
-        leaving ? { y: 260, scale: 0.8, opacity: 0 } : { y: 0, scale: 1, opacity: 1 }
+        leaving
+          ? { y: 260, scale: 0.8, opacity: 0 }
+          : loaded
+            ? /* Into the well. See SEAT_Y above for where these two come from. */
+              { y: SEAT_Y, scale: SEAT_SCALE, opacity: 1 }
+            : { y: 0, scale: 1, opacity: 1 }
       }
       transition={
         prefersReduced
           ? { duration: 0 }
-          : { duration: ceremony ? 0.72 : 0.34, ease: [0.22, 0.61, 0.36, 1] }
+          : loaded
+            ? /* A slot taking a cassette is quick and it ends hard. This is the
+               * one movement in the whole opening that is not paper. */
+              { duration: 0.4, ease: [0.4, 0.14, 0.3, 1] }
+            : { duration: ceremony ? 0.72 : 0.34, ease: [0.22, 0.61, 0.36, 1] }
       }
-      drag={leaving ? false : true}
+      /*
+       * Once it is in the machine it is the machine's. Dragging a seated
+       * cassette back out with a finger would make the eject key decoration,
+       * and a key that is decoration is the first thing that stops being
+       * pressed.
+       */
+      drag={leaving || loaded ? false : true}
       dragConstraints={{ left: 0, right: 0, top: 0, bottom: 0 }}
       dragElastic={0.16}
       dragMomentum={false}
@@ -163,7 +277,20 @@ export default function HeldObject({
     >
       <div className={styles.object}>
         {type === 'tape' && (
-          <Cassette seed={entry.seed} detail title={payload?.title} />
+          <Cassette
+            seed={entry.seed}
+            detail
+            title={payload?.title}
+            /*
+             * Undefined until it is running in the machine, and then the two
+             * spools are where the recording has got to — see spools() in
+             * useDeck.ts. On the wall and in her hand the seeded amounts stand,
+             * because a cassette out of a machine is wound wherever it was last
+             * left.
+             */
+            spoolL={spoolL}
+            spoolR={spoolR}
+          />
         )}
 
         {type === 'disc' && <DiscFace seed={entry.seed} />}
@@ -195,7 +322,7 @@ export default function HeldObject({
         this — what it is, what is written on it, and that there is nowhere to
         play it yet — said once, here, off the object itself.
       */}
-      <p className={styles.spoken}>{spoken(entry, payload?.title)}</p>
+      <p className={styles.spoken}>{spoken(entry, payload?.title, mouthOpen, loaded)}</p>
     </motion.div>
   );
 }

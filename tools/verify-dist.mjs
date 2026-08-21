@@ -74,7 +74,13 @@ import { createDecipheriv } from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
-import { SITE_KEY_ENV, deriveKey, isKeyMaterial, readSiteKey } from './keys.mjs';
+import {
+  SITE_KEY_ENV,
+  deriveKey,
+  isKeyMaterial,
+  readSiteKey,
+  sweepable,
+} from './keys.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -451,8 +457,22 @@ async function main() {
     const text = await readFile(file, 'utf-8').catch(() => null);
     if (text === null) continue;
 
-    const normalised = text.replace(/\s+/g, ' ');
-    const lowered = text.toLowerCase();
+    /*
+     * A sealed blob's ciphertext is not swept — see the note on sweepable() in
+     * tools/keys.mjs. It is the same exemption build-wall.mjs makes over
+     * public/, applied here to the same files after they have been copied into
+     * the build, so the two checks cannot come to different conclusions about
+     * the same bytes.
+     *
+     * The plaintext-fragment sweep below is given the same haystack, though it
+     * never needed the exemption: its fragments are at least twelve characters
+     * and case-sensitive, which in base64 is one chance in 10^21 rather than
+     * one in six. One haystack rather than two, so there is no second reading
+     * of a file to keep in step with the first.
+     */
+    const searchable = sweepable(text, path.dirname(file) === path.join(DIST, 'sealed'));
+    const normalised = searchable.replace(/\s+/g, ' ');
+    const lowered = searchable.toLowerCase();
     const where = path.relative(DIST, file);
 
     for (const fragment of fragments) {

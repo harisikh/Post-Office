@@ -156,3 +156,80 @@ export async function readSiteKey() {
 export function isKeyMaterial(value) {
   return typeof value === 'string' && Buffer.from(value, 'base64').length === KEY_BYTES;
 }
+
+/* ---------------------------------------------------------------------------
+ * WHAT A PASSWORD SWEEP IS ALLOWED TO LOOK AT.
+ *
+ * Two tools sweep the project for a password written down where it should not
+ * be — build-wall.mjs over the source tree, verify-dist.mjs over the built
+ * output. Both lowercase the file and both look for a five or six letter word
+ * inside it, and both were correct until the day media went inline.
+ *
+ * A SEALED BLOB IS NOW MEGABYTES OF BASE64, AND BASE64 CONTAINS EVERYTHING.
+ *
+ * Lowercasing base64 collapses its 64 characters onto about 38, so every letter
+ * of a password can arrive as either of two characters. A specific five-letter
+ * word therefore turns up at any given position with probability (2/64)^5 —
+ * about one in thirty-three million, which sounds safe until it is multiplied
+ * by the five and a half million positions in one inlined voice recording. That
+ * comes to roughly a one-in-six chance per large blob, per seal.
+ *
+ * It happened on the very first run that inlined a real recording: the
+ * ciphertext of an UNPROTECTED tape contained a five-character run that
+ * lowercased to one of the real passwords, and the build refused to publish
+ * because it had found a secret it had never been handed.
+ *
+ * (The offending run is not reproduced here, and the first draft of this note
+ * did reproduce it — whereupon the very check being described failed the build
+ * again, this time correctly, for a password written down in a committed file.
+ * The check is not broken. It was reading something it should never have been
+ * given to read.)
+ *
+ * The failure mode is worse than the noise. It is RANDOM — a different IV every
+ * seal means a build that passed this morning fails this afternoon with nothing
+ * changed — and the instruction it prints is to change the password, which
+ * would have destroyed a letter to fix a coincidence.
+ *
+ * SO THE CIPHERTEXT IS NOT SWEPT, AND NOTHING IS LOST BY THAT.
+ *
+ * A match inside `ct` cannot be a leak. The bytes are AES-GCM output: they are
+ * indistinguishable from random, they are not authored by anybody, and if a
+ * password genuinely were written into a payload it would arrive here encrypted
+ * along with everything else and would not match in the first place. Sweeping
+ * it was never checking anything — it was only ever able to produce false
+ * positives, and it took a megabyte of real audio to make one likely.
+ *
+ * EVERYTHING ELSE ABOUT A BLOB IS STILL SWEPT: the version, the kdf block and
+ * its salt, and any field a future change adds. A blob that will not parse is
+ * swept whole, unchanged, because a file that is not the shape this expects is
+ * exactly the file that should get the strictest reading rather than the
+ * loosest.
+ * ------------------------------------------------------------------------- */
+
+/** Fields of a sealed blob that are ciphertext, and therefore meaningless to
+ *  search. `iv` is here for the same reason and is random by definition. */
+const OPAQUE = ['ct', 'iv'];
+
+/**
+ * The text of one file, as a password sweep should see it.
+ *
+ * `isSealed` says whether this path is one of the blobs in public/sealed/ (or
+ * its copy in dist/). The caller decides that, because the two tools walk
+ * different roots and only they know which directory they are in.
+ */
+export function sweepable(text, isSealed) {
+  if (!isSealed) return text;
+
+  let blob;
+  try {
+    blob = JSON.parse(text);
+  } catch {
+    /* Not the shape we expected. Sweep all of it. */
+    return text;
+  }
+
+  if (typeof blob !== 'object' || blob === null) return text;
+
+  for (const field of OPAQUE) delete blob[field];
+  return JSON.stringify(blob);
+}

@@ -50,12 +50,35 @@
  * letter on every screen size without a media query anywhere.
  */
 
+/*
+ * THE TWO THAT GO INTO A MACHINE TURN ABOUT THEIR OWN FOOT.
+ *
+ * Loading scales the object down as it goes into the well — it is moving away
+ * from her, not shrinking — and with the default centre origin a scale also
+ * lifts the bottom edge, which is the edge that has to land in the slot. With
+ * the origin at the foot, `scale` and `y` stop interfering: the seated position
+ * is the drop and nothing else, which is what makes SEAT_Y a number that can be
+ * derived rather than tuned by eye.
+ *
+ * A bouquet keeps the centre origin. It never goes into anything, and its
+ * arrival reads better opening outward from its middle.
+ */
+.tape,
+.disc {
+  transform-origin: 50% 100%;
+}
+
 .tape {
   --held-w: min(74vw, 300px);
 }
 
 .disc {
   --held-w: min(62vw, 250px);
+}
+
+/* In the machine. It is the machine's now — the eject key is the way out. */
+.seated {
+  cursor: default;
 }
 
 .bouquet {

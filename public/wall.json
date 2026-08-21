@@ -17,6 +17,12 @@
     "seed": "0008394807d8a67c2f9"
   },
   {
+    "blob": "447bccb1-3684-46d5-95df-78d5c9f56ce7",
+    "slot": 9,
+    "seed": "111c038bf4eb1ee5ba4",
+    "itemType": "tape"
+  },
+  {
     "slot": 12,
     "itemType": "in-transit",
     "seed": "000efcd3b0ae8b13960"
@@ -84,6 +90,12 @@
     "blob": "ba0ff54b-8539-4aa7-b52b-fda016fcecbe",
     "slot": 56,
     "seed": "5113f1dd5569068cf6c"
+  },
+  {
+    "blob": "cfebbe23-e5f7-41f3-ac63-caa4d87194c9",
+    "slot": 59,
+    "seed": "620fdf1c9e63ab3e13b",
+    "itemType": "tape"
   },
   {
     "blob": "2893b267-85f1-41c5-aff2-716197355a26",

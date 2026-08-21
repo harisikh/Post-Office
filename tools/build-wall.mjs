@@ -130,7 +130,7 @@ import { fileURLToPath } from 'node:url';
  * of it, drifting, would put a seven-wheel machine in front of a six-letter
  * word, which is a letter that can never be opened.
  */
-import { normalisePassword } from './keys.mjs';
+import { normalisePassword, sweepable as sweepableText } from './keys.mjs';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const root = path.resolve(here, '..');
@@ -270,6 +270,20 @@ function packStyle(entry) {
 
 const SWEEP_SKIP = new Set(['.git', 'node_modules', 'dist', 'content']);
 
+/**
+ * The sealed blobs, whose ciphertext is deliberately not searched.
+ *
+ * Everything else about them is. See the long note on sweepable() in
+ * tools/keys.mjs for why a megabyte of AES-GCM output produces password
+ * "matches" at random and what was actually lost by no longer reading it —
+ * which is nothing.
+ */
+const SEALED_DIR = path.join(root, 'public', 'sealed');
+
+function isSealedBlob(file) {
+  return path.dirname(file) === SEALED_DIR && file.endsWith('.json');
+}
+
 async function sweepable(dir) {
   const found = [];
   for (const name of await readdir(dir)) {
@@ -301,7 +315,7 @@ async function sweepForPasswords(manifest) {
   for (const file of files) {
     const text = await readFile(file, 'utf-8').catch(() => null);
     if (text === null) continue;
-    const haystack = text.toLowerCase();
+    const haystack = sweepableText(text, isSealedBlob(file)).toLowerCase();
 
     for (const secret of secrets) {
       if (secret.forms.some((form) => haystack.includes(form))) {

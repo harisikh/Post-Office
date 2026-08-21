@@ -1,13 +1,15 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { AnimatePresence, motion, useReducedMotion } from 'framer-motion';
 
-import type { WallEntry } from '../data/types';
+import type { SealedAsset, WallEntry } from '../data/types';
 import { isObjectItem, itemTypeOf } from '../data/types';
 import { useSealed } from '../data/useSealed';
+import { spools, useDeck } from '../data/useDeck';
 import OpeningSequence from './OpeningSequence';
 import Letter from './Letter';
 import HeldObject from './HeldObject';
+import Machine from './Machine';
 import styles from './LetterStage.module.css';
 
 /**
@@ -322,6 +324,63 @@ export default function LetterStage({
   const type = itemTypeOf(entry);
   const held = isObjectItem(type);
 
+  /* ------------------------------------------------------------------
+   * THE MACHINE (BRIEF §5.3).
+   *
+   * WHAT IT CAN PLAY IS DECIDED BY THE PAYLOAD, NOT BY THE MANIFEST.
+   *
+   * A tape looks for the first audio asset it was sealed with and a disc for
+   * the first video, and if there is not one the machine never arrives. That is
+   * taken from the decrypted contents rather than from `itemType` on the wall
+   * deliberately: itemType is published and is only what KIND of mail this is,
+   * and a cassette drawn on a wall is not a promise that a recording came with
+   * it. The bytes are.
+   *
+   * It also means a tape whose payload is still in flight — which is the case
+   * for about half a second when she reopens one from the drawer — simply has
+   * no machine yet. That is the whole of how the wait is covered, and it is why
+   * there is no spinner here and nothing to disable: a cabinet rising out of the
+   * counter when the recording is ready reads as the room getting on with it,
+   * where a brass lever that refuses to move would read as a broken machine.
+   * ---------------------------------------------------------------- */
+  /*
+   * A DISC IS DELIBERATELY NOT WIRED UP YET, AND THIS LINE IS THE SEAM.
+   *
+   * The transport in useDeck.ts already builds a <video> for one and the cabinet
+   * already has room on its other side for the lamphouse — but BRIEF §5.3 says a
+   * disc PROJECTS, filling the frame, and that is the whole reason projection
+   * was chosen over a peephole. A disc that loaded into this machine today would
+   * play its soundtrack out of the horn with no picture anywhere, which is worse
+   * than a disc that does not load: it would work.
+   *
+   * So it stays null until the lamphouse is built, and until then no disc on the
+   * wall raises a machine at all. The line to change is this one.
+   */
+  const wants: SealedAsset['kind'] | null = type === 'tape' ? 'audio' : null;
+
+  const asset = useMemo(() => {
+    if (wants === null || payload === null) return null;
+    return payload.assets.find((one) => one.kind === wants) ?? null;
+  }, [wants, payload]);
+
+  const deck = useDeck(asset);
+
+  /*
+   * Whether the cabinet is standing up out of the counter.
+   *
+   * It comes up on its own the moment there is something to play and goes back
+   * down when she presses eject — see the note in Machine.tsx about why those
+   * are the only two states and why that is what keeps "downward" meaning one
+   * thing. Held here rather than in the machine because the object in her hand
+   * has to know it too: it is what the drag hands the tape to.
+   */
+  const [deckUp, setDeckUp] = useState(true);
+  const lower = useCallback(() => setDeckUp(false), []);
+
+  /* A machine on the counter, with its slot open and nothing in it. */
+  const machine = asset !== null && phase === 'inHand';
+  const reels = spools(deck.position);
+
   /*
    * Whether the box at the bottom of the stage is her pigeonhole or her
    * drawer. It flips the instant the page is out, which on a re-read is
@@ -518,6 +577,18 @@ export default function LetterStage({
             ceremony={ceremony}
             leaving={leaving}
             prefersReduced={prefersReduced}
+            /*
+             * The slot is open below her hands only while the cabinet is
+             * actually up and empty. The moment it is loaded, or the moment she
+             * has pressed eject and the cabinet is on its way down, the
+             * downward gesture goes back to meaning what it means everywhere
+             * else in this project.
+             */
+            mouthOpen={machine && deckUp && !deck.loaded}
+            loaded={deck.loaded}
+            spoolL={deck.loaded ? reels.left : undefined}
+            spoolR={deck.loaded ? reels.right : undefined}
+            onLoad={deck.load}
             onPutBack={close}
             onGone={onClose}
           />
@@ -534,6 +605,29 @@ export default function LetterStage({
           />
         )}
       </AnimatePresence>
+
+      {/* ----------------------------------------------------------------
+        THE MACHINE, ON THE COUNTER BELOW HER HANDS.
+
+        Rendered outside the AnimatePresence above rather than inside it,
+        because it is not one of the things that swap over at the handoff — the
+        envelope leaving and the object arriving are alternatives to each other
+        and this is neither. It arrives when there is something to play and
+        lowers itself when she is done, on its own clock.
+
+        It sits above the held object in the stage's stack (see z-index in
+        Machine.module.css), which is what makes the cassette disappear into the
+        slot with no clipping anywhere. Same trick as the pigeonhole's lip.
+      ---------------------------------------------------------------- */}
+      {machine && (
+        <Machine
+          deck={deck}
+          raised={deckUp}
+          leaving={leaving}
+          prefersReduced={prefersReduced}
+          onEject={lower}
+        />
+      )}
     </div>
   );
 

@@ -365,10 +365,25 @@ export function Cassette({
   seed,
   detail,
   title,
+  spoolL,
+  spoolR,
 }: {
   seed: string;
   detail?: boolean;
   title?: string;
+  /**
+   * How full each spool is, overriding the seeded amounts.
+   *
+   * Absent everywhere except inside the machine (BRIEF §5.3). A cassette on the
+   * wall or in her hand is wound wherever it was last left, which is what the
+   * seed decides and what says "this one has been played, and stopped partway".
+   * A cassette running in the transport is wound wherever the recording has got
+   * to, and the two spools together ARE the position indicator — the one a
+   * machine of this age has, and the reason there is no progress bar anywhere
+   * in this project. See spools() in src/data/useDeck.ts.
+   */
+  spoolL?: string;
+  spoolR?: string;
 }) {
   return (
     <span
@@ -397,10 +412,16 @@ export function Cassette({
         their positions are not seeded in src/data/objects.ts.
       */}
       <span className={`${styles.hub} ${styles.hubLeft}`}>
-        <span className={styles.spool} style={{ '--fill': 'var(--tape-spool-l)' } as CSSProperties} />
+        <span
+          className={styles.spool}
+          style={{ '--fill': spoolL ?? 'var(--tape-spool-l)' } as CSSProperties}
+        />
       </span>
       <span className={`${styles.hub} ${styles.hubRight}`}>
-        <span className={styles.spool} style={{ '--fill': 'var(--tape-spool-r)' } as CSSProperties} />
+        <span
+          className={styles.spool}
+          style={{ '--fill': spoolR ?? 'var(--tape-spool-r)' } as CSSProperties}
+        />
       </span>
 
       {/* The exposed tape between the two hubs, behind the head cutouts. */}

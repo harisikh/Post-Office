@@ -66,6 +66,23 @@
   --page-w: min(84vw, 344px);
   --page-h: min(62dvh, 486px);
 
+  /* ------------------------------------------------------------------
+   * THE DECK PLATE — the top face of the machine (BRIEF §5.3).
+   *
+   * Declared here rather than in Machine.module.css because two components
+   * have to agree about this one line and neither of them owns it. The
+   * machine draws its case up to it; the held object stops at it when she
+   * pushes a cassette in, and everything below it is hidden simply because
+   * the machine sits above the object in this stage's stack.
+   *
+   * It sits BELOW the object's resting height (--env-w * 0.42, see
+   * HeldObject.module.css) by a tenth of the long edge — close enough that the
+   * mouth arrives right under what she is already holding, far enough that
+   * there is a plain gap of dark room between her hand and the brass before
+   * she decides to push it in.
+   * ---------------------------------------------------------------- */
+  --deck-plate: calc(var(--env-w) * 0.32);
+
   /* No text selection, no callout menus, no magnifier on a long press. */
   -webkit-touch-callout: none;
 
