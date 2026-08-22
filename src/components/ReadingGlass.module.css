@@ -111,7 +111,7 @@
  * means the text is rendered at its real size. Nothing is resampled.
  *
  * ---------------------------------------------------------------------------
- * HOW MUCH IT MAGNIFIES, AND WHY IT IS NO LONGER SIX TIMES.
+ * HOW MUCH IT MAGNIFIES, AND WHY IT HAS BEEN BOTH SIX TIMES AND THREE.
  *
  * At 300% of the lens the envelope came out about 296 x 212 inside a 140px
  * hole — six times its size on the wall, and less than HALF of it in view at
@@ -120,40 +120,112 @@
  * you have to aim, at an object you cannot see the edges of, is not a
  * magnifier; it is a keyhole.
  *
- * At 135% the envelope is about 133 x 95 and the whole of it sits inside the
+ * At 135% the envelope was about 133 x 95 and the whole of it sat inside the
  * glass with the pigeonhole's darkness around it — roughly three times wall
- * size rather than six. There is nothing left to aim: wherever the writing
- * sits on that particular envelope, it is in the circle.
+ * size rather than six. Nothing to aim, and the writing at about 7px.
  *
- * The cost is real and is the reason this number is not lower: the writing
- * scales with the envelope, so it lands around 7px rather than 16px. That is
- * the trade the object is making — the whole envelope, small, instead of a
- * third of it, large. Raise this one number to trade back.
+ * 7px is the number that sent it back. It measures as "the whole envelope is
+ * visible" and reads, on a phone in a hand, as grey texture where handwriting
+ * should be. Seeing all of something you cannot read is not better than
+ * reading two thirds of it.
+ *
+ * So: 210%. The envelope comes out around 207 x 148 behind the same 140px
+ * hole, the writing lands near 11px, and something over half of the paper is
+ * in the circle at a time. That is the trade going the other way, deliberately
+ * and with the cost stated: the edges of the envelope are outside the rim
+ * again, and she can see that they are, because the lens is bigger than the
+ * gap between the pigeonholes.
  *
  * ---------------------------------------------------------------------------
- * AND IT IS CENTRED, RATHER THAN AIMED.
+ * AND AT 210% IT HAS TO BE AIMED AGAIN, WHICH IS NOT A PREFERENCE.
  *
- * The old offsets pointed the field at where the ink block sits on an average
- * envelope, computed from --env-ink-top and --env-ink-left. That arithmetic
- * only had to exist because most of the envelope was outside the glass. With
- * all of it inside, the honest position is the middle, and the lens stops
- * having an opinion about which part of the mail is worth looking at — which
- * matters for the tapes, discs and bouquets on this wall, whose writing is
- * nowhere near where an envelope's is.
+ * The 300% version carried offsets that pointed the field at where the ink
+ * block sits, computed from --env-ink-top and --env-ink-left. Those went when
+ * the field dropped to 135%, because with the whole envelope inside the circle
+ * there was nothing left to aim at.
+ *
+ * Going back up to 210% asks that question again, and the answer measured on a
+ * real WebKit viewport is blunt. A centred field crops evenly on all four
+ * sides. The situation line starts at --env-ink-top 5-9% and --env-ink-left
+ * 15-22%, which is the top-left corner — the first thing an even crop throws
+ * away. Centred at 210%, of "Open when you miss me" she can read "ss me": 24%
+ * of the line, at 390px, at 320px and at 430px alike.
+ *
+ * AND SHE CANNOT PAN TO THE REST, which is what makes it fatal rather than
+ * merely annoying. This lens does not scroll over an envelope. It picks its
+ * subject with elementFromPoint at the lens CENTRE (see sample() in
+ * ReadingGlass.tsx) and then draws that subject centred in this box — so
+ * moving the glass up and left to chase the writing does not slide the paper
+ * under the circle, it changes which pigeonhole is being magnified. Whatever
+ * this crop excludes is not merely off-screen; it is unreachable.
+ *
+ * Hence the offset below. It is a tenth of the field, down and to the right,
+ * which is the same thing as pointing the circle up and to the left at the
+ * corner every envelope is written in.
+ *
+ * WHAT IT COSTS, measured rather than assumed, at 390x844, as the percentage
+ * of each thing that lands inside the circle:
+ *
+ *                       135% centred   210% centred   210% at this offset
+ *   situation line         100%            24%              100%
+ *   THE CLASP HINT          98%             0%               20%
+ *   envelope in view        95%            49%               46%
+ *   cassette writing       100%            83%               80%
+ *   bouquet in view         74%            34%               33%
+ *
+ * The aim is nearly free for everything except the hint, and the magnification
+ * is what costs. Three points off a cassette's label is the whole price of
+ * pointing this at envelopes, and it is worth paying because a tape's label is
+ * near the middle of the object and an envelope's writing never is.
+ *
+ * ---------------------------------------------------------------------------
+ * THE HINT ROW IS THE ONE THAT IS A REAL LOSS, AND IT IS DELIBERATE.
+ *
+ * The clasp hint sits at --env-hint-top, low on the paper, which is the
+ * opposite corner from the one this field is now aimed at. Through the glass
+ * she used to get all of it at 9.5px; she now gets about a fifth of it at
+ * 14.7px — the first few words, and the rest outside the rim. Aiming at the
+ * top-left and reading something written at the bottom-left are not
+ * compatible at this magnification, and no offset satisfies both.
+ *
+ * What makes that payable is that the hint's own place was fixed in the same
+ * session as this number. It is two lines finishing clear of the machine's bed
+ * at 15.2px in her hand (see the long note beside --env-hint-top in
+ * src/data/envelope.ts) — legible at the clasp, which is the one moment she
+ * needs it, with the wheels under her other hand. It is also spoken in full in
+ * every clasped pigeonhole's aria-label, so nothing that reads the wall aloud
+ * lost anything at all.
+ *
+ * Note the middle column: at 210% CENTRED the hint scores zero, not twenty.
+ * Widening the hint and lifting it up the paper is what put a fifth of it back
+ * inside the circle. The two changes were made for different reasons and this
+ * is the only place they touch.
+ *
+ * If the hint on the WALL turns out to matter more than the situation line
+ * does, the knob is this offset and this magnification, in that order — not
+ * the hint's geometry, which is now solved against the bed and has no slack.
+ *
+ * The size of the offset was solved against the worst envelope the wall can
+ * mint, not the one that happened to be under the glass: --env-ink-top at its
+ * minimum 5.2%, --env-ink-left at its minimum 15.2%, the widest ink block and
+ * the longest of the eight situation lines, all at once. 8% already reads that
+ * one whole; 10% is the same answer with a margin, and buys it for two points
+ * of envelope. Push it much past here and the paper's own top-left corner
+ * arrives in the circle, which is dark pigeonhole rather than more writing.
  */
 .field {
   position: absolute;
-  width: 135%;
-  height: 135%;
+  width: 210%;
+  height: 210%;
 
   /*
-   * Dead centre of the lens. Framer owns the transform on `.glass` and never
-   * touches this element, so a transform here is safe — see the note above on
-   * why there is none on the assembly itself.
+   * Centred, and then aimed — see above for why the second half is load-bearing
+   * and what it was solved against. Framer owns the transform on `.glass` and
+   * never touches this element, so a transform here is safe.
    */
   left: 50%;
   top: 50%;
-  transform: translate(-50%, -50%);
+  transform: translate(calc(-50% + 10%), calc(-50% + 10%));
 }
 
 /*

@@ -638,25 +638,76 @@ export function envelopeVars(token: string): Record<string, string> {
      * envelope, and it is in the same place on the wall as it is in her hand.
      * ---------------------------------------------------------------- */
 
-    /* Clear of the twine's lowest sag, and above the bottom edge. */
-    '--env-hint-top': `${t1(seed, 80, 66, 71)}%`,
-    '--env-hint-left': `${t1(seed, 81, 9, 15)}%`,
-    /*
-     * WIDE, WHERE THE SITUATION LINE IS NARROW.
+    /* ------------------------------------------------------------------
+     * THE BAND IS NARROWER THAN THE NOTE ABOVE ASSUMED, AND THESE THREE
+     * NUMBERS ARE NOW SOLVED AGAINST IT RATHER THAN CHOSEN.
      *
-     * --env-ink-width is held to 34-40% by the reading glass: the lens shows
-     * slightly under half the envelope at a time, so a wider block cannot be
-     * read end to end on the wall without panning.
+     * The note above says a thirty-five character hint "lands in two
+     * comfortable lines, finishing well clear of the paper's edge". Measured on
+     * a 390px phone, none of that was true. The three published hints are 40,
+     * 40 and 49 characters, and in a column of 48-55% they set as THREE lines
+     * of 19.8px — 41% of the envelope's height. Starting at 66-71%, the block
+     * therefore ended between 106% and 112%: the third line was not merely
+     * clipped by the machine, it was rendered off the bottom of the paper
+     * entirely, on the wall as well as in her hand.
      *
-     * This one is deliberately allowed past that, to a little over half. The
-     * glass still very nearly covers it, and the trade is the right way round —
+     * The stamp-wheel is what made it visible rather than what caused it. Its
+     * bed laps 8px over the envelope's lower edge to hold it in a jaw
+     * (StampWheel.module.css), so with the machine up the writing disappears
+     * 8px sooner — which is exactly the "second line clipped along the bottoms"
+     * this was reported as.
+     *
+     * WHAT THE PAPER ACTUALLY HAS SPARE, measured at the clasp:
+     *
+     *   the twine's knot bottoms out at   63.7%   (not the ~65% guessed above)
+     *   the machine's bed laps over from  94.8%
+     *   ------------------------------------------------------------
+     *   clean band                        31.1% of the envelope's height
+     *
+     * Two lines at 10cqh, plus the few pixels the rotation below adds to the
+     * block's box, come to about 29.3%. So the hint fits the band with roughly
+     * 1.8% to spare, and only if it is genuinely two lines.
+     *
+     * Hence the width. It is no longer "a little over half" — at 48-55% these
+     * hints are three lines and nothing else about the layout can absorb that.
+     * 76-84% is the narrowest column that sets all three of them in two, which
+     * is what the note above intended all along and what the band has room for.
+     *
+     * The cost is on the wall, and it is the trade that note already chose:
+     * the reading glass sees rather less of a wider block at once. That was
+     * acceptable when the hint was 55% wide and it is the same argument here —
      * the hint's job is at the clasp, in her hand, where the whole envelope is
-     * in front of her and the glass is not involved at all. A hint she can read
-     * on the wall but not while she is spelling the word out is a hint that is
+     * in front of her and the glass is not involved at all. A hint she can pan
+     * across on the wall but cannot read while she is spelling the word out is
      * legible at precisely the moment she does not need it.
-     */
-    '--env-hint-width': `${t1(seed, 82, 48, 55)}%`,
-    '--env-hint-angle': `${t1(seed, 83, -1.8, 1.8)}deg`,
+     *
+     * AND THE SLOPE HAD TO COME DOWN WITH THE WIDTH, WHICH IS ONE DECISION AND
+     * NOT TWO.
+     *
+     * A rotated block's box is taller than its text by about (width x sin
+     * angle), because the far end of every line hangs below the near end. At
+     * 50% wide and 1.8 degrees that was worth about 2.2% of the envelope and
+     * nobody had to think about it. At 80% wide it is 3.5% — the widening paid
+     * for itself in lines and then took a third of the winnings back in slope.
+     *
+     * So the angle is halved. It is the same amount of hand-written wander per
+     * inch of writing; it only looks like less because there is now half again
+     * as much writing for it to wander across. Measured at 320px, which is the
+     * harshest case because the envelope is smallest there, this is what buys
+     * the last line its clearance over the bed on all three hints rather than
+     * leaving one of them a pixel under.
+     *
+     * `top` has also lost most of its seeded range: with 31.1% of band and a
+     * 27.8% block there are barely three points of slack, and spending them on
+     * variation would put the last line back under the bed on whichever
+     * envelopes drew the high end. If any of the five numbers above moves — the
+     * hint's size, its line-height, its width, the twine's sag, or the bed's
+     * lap — this range has to be re-solved, not nudged.
+     * ---------------------------------------------------------------- */
+    '--env-hint-top': `${t1(seed, 80, 63.4, 64.6)}%`,
+    '--env-hint-left': `${t1(seed, 81, 8, 12)}%`,
+    '--env-hint-width': `${t1(seed, 82, 76, 84)}%`,
+    '--env-hint-angle': `${t1(seed, 83, -0.9, 0.9)}deg`,
   };
 }
 
