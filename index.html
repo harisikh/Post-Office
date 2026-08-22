@@ -11,6 +11,41 @@
     <!-- Matches the room, so Safari's chrome blends into the scene. -->
     <meta name="theme-color" content="#1a130d" />
     <title>The Post Office</title>
+
+    <!--
+      ADDING IT TO A HOME SCREEN.
+
+      Without these, "Add to Home Screen" gives her a screenshot of the page
+      with the URL underneath it, and tapping it reopens Safari with an address
+      bar across the top. With them she gets the icon, the name "Post Office",
+      and a room that opens straight into full screen with no browser at all.
+
+      The manifest is the modern half and iOS reads it from 16.4 onwards. The
+      three apple-* tags below are the old half, and they are NOT redundant —
+      they are what an older iPhone uses, and there is no way to know which
+      phone this ends up on. They say the same things the manifest does.
+    -->
+    <link rel="manifest" href="./manifest.webmanifest" />
+
+    <!-- iOS wants its own icon, at 180px, and will not read the manifest's. -->
+    <link rel="apple-touch-icon" href="./apple-touch-icon.png" />
+
+    <!-- Older iOS: open with no browser chrome. The manifest's `display`
+         covers newer ones. -->
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+
+    <!--
+      The status bar floats ON TOP of the room rather than sitting in a bar
+      above it, so the wood runs the whole height of the screen. That is only
+      safe because the room now keeps its fittings clear of the notch and the
+      home indicator — see --safe-t and --safe-b in PostOffice.module.css. If
+      that handling is ever removed, this must go back to "black".
+    -->
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+
+    <!-- The name under the icon. Short, because iOS truncates at about a
+         dozen characters. -->
+    <meta name="apple-mobile-web-app-title" content="Post Office" />
   </head>
   <body>
     <div id="root"></div>

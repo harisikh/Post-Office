@@ -8,8 +8,17 @@
  */
 
 .room {
-  /* Shared by ShelfWall and Counter so they always meet exactly. */
-  --counter-height: clamp(148px, 25svh, 240px);
+  /*
+   * Shared by ShelfWall and Counter so they always meet exactly.
+   *
+   * The safe inset is INSIDE this number rather than being padding on the
+   * room, so the counter's wood still runs to the physical bottom edge of the
+   * glass and the home indicator lies on timber rather than on a bare strip.
+   * What moves up is the counter's TOP, and with it — for free, because all
+   * four measure from here — the shelf wall above it, the pool of lamplight on
+   * the counter, and the reading glass resting on it.
+   */
+  --counter-height: calc(clamp(148px, 25svh, 240px) + var(--safe-b));
 
   position: relative;
   width: 100%;
@@ -36,7 +45,7 @@
 /* The wash of warm light on the wall around the bulb. */
 .halo {
   position: absolute;
-  top: clamp(20px, 5svh, 64px);
+  top: calc(clamp(20px, 5svh, 64px) + var(--safe-t));
   left: 50%;
   transform: translateX(-50%);
   z-index: var(--z-room);

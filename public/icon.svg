@@ -1,0 +1,56 @@
+<!--
+  THE HOME-SCREEN ICON — one pigeonhole, with mail standing in it.
+
+  Every colour here is lifted verbatim from src/styles/tokens.css, so the icon
+  on her home screen is made of the same wood, paper, wax and brass as the room
+  behind it. Nothing is invented and nothing is a gradient: flat colour and
+  shadow only, which is the rule the whole project is built on (BRIEF §4).
+
+  It has to survive being 60 pixels wide on a home screen next to Instagram, so
+  it is four shapes and no more: a dark recess, a pale envelope standing on its
+  short edge the way mail stands on the wall, a red wax seal, and the brass
+  number plate screwed across the lip in front of it. At small size those read
+  as dark / light / red dot / gold bar, which is still unmistakably this room.
+
+  The mail is drawn UPRIGHT with its flap pointing down, rather than turned
+  ninety degrees as it genuinely is on the wall. That is a deliberate lie in
+  favour of legibility: a rotated envelope reads as an oblong at icon size, and
+  the whole job of this drawing is to say "post" in one glance.
+-->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512">
+  <!-- The cabinet face: old wood, the frame the box is cut into. -->
+  <rect width="512" height="512" fill="#37220f"/>
+
+  <!-- A lit edge along the top of the frame; the lamp is always above. -->
+  <rect x="0" y="0" width="512" height="4" fill="#6d451f" opacity="0.55"/>
+
+  <!-- The recess itself: the back of a shelf, the deepest wood there is. -->
+  <rect x="54" y="42" width="404" height="384" rx="5" fill="#150c05"/>
+
+  <!-- The box is shaded at the top, where its own lip overhangs it. -->
+  <rect x="54" y="42" width="404" height="26" fill="#000000" opacity="0.42"/>
+  <rect x="54" y="68" width="404" height="14" fill="#000000" opacity="0.22"/>
+
+  <!-- The envelope's shadow on the floor of the box. -->
+  <rect x="150" y="352" width="212" height="16" rx="6" fill="#000000" opacity="0.55"/>
+
+  <!-- The envelope: aged paper, standing on its short edge. -->
+  <rect x="161" y="92" width="190" height="266" rx="4" fill="#f0e5cd"/>
+  <!-- The fold at the edge of the paper, one shade down. -->
+  <rect x="161" y="92" width="190" height="266" rx="4" fill="none" stroke="#d5c39f" stroke-width="3"/>
+
+  <!-- The flap, folded down and slightly darker than the face. -->
+  <path d="M161 92 H351 L256 206 Z" fill="#e5d7b8"/>
+  <path d="M161 92 L256 206 L351 92" fill="none" stroke="#d5c39f" stroke-width="3" stroke-linejoin="round"/>
+
+  <!-- The wax seal holding the flap shut. -->
+  <circle cx="256" cy="200" r="31" fill="#631812"/>
+  <circle cx="256" cy="197" r="27" fill="#96291d"/>
+  <circle cx="249" cy="189" r="9" fill="#b23a2a"/>
+
+  <!-- The brass number plate, screwed across the lip in front of the mail. -->
+  <rect x="193" y="344" width="126" height="40" rx="5" fill="#9a762f"/>
+  <rect x="193" y="344" width="126" height="40" rx="5" fill="none" stroke="#63491b" stroke-width="2"/>
+  <rect x="197" y="348" width="118" height="4" rx="2" fill="#e8cd8b" opacity="0.85"/>
+  <rect x="197" y="376" width="118" height="3" rx="2" fill="#4a3714" opacity="0.7"/>
+</svg>

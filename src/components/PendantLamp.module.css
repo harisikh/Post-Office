@@ -16,7 +16,9 @@
 /* The flex, twisted from the ceiling. */
 .cord {
   width: 2px;
-  height: clamp(28px, 6svh, 70px);
+  /* Longer by the notch, so the shade always hangs BELOW the status bar
+     while the cord still disappears up out of frame the way a cord should. */
+  height: calc(clamp(28px, 6svh, 70px) + var(--safe-t));
   background-color: var(--wood-900);
   box-shadow: 1px 0 0 rgba(255, 201, 141, 0.06);
 }

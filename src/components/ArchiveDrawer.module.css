@@ -33,8 +33,14 @@
   /* Inset from the counter's ends: a drawer has carcass either side of it. */
   left: 7%;
   right: 7%;
-  /* Clear of the brass kick plate at the very bottom of the counter. */
-  bottom: clamp(15px, 3svh, 26px);
+  /*
+   * Clear of the brass kick plate at the very bottom of the counter — and,
+   * once the room is opened from a home screen, clear of the home indicator
+   * as well. The pull is dragged downward-then-up out of the counter, and iOS
+   * claims the bottom strip for its own swipe: a handle sitting in it is a
+   * handle that sometimes sends her to her home screen instead.
+   */
+  bottom: calc(clamp(15px, 3svh, 26px) + var(--safe-b));
 
   /* Capped and centred, so it does not become a plank on a wide screen. */
   max-width: 440px;

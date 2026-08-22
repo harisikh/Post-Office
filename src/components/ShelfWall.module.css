@@ -12,7 +12,7 @@
   position: absolute;
   left: var(--space-5);
   right: var(--space-5);
-  top: clamp(88px, 16svh, 190px);
+  top: calc(clamp(88px, 16svh, 190px) + var(--safe-t));
   bottom: calc(var(--counter-height) + var(--space-4));
   z-index: var(--z-room);
 

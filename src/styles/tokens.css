@@ -360,4 +360,28 @@
   --z-counter: 20;
   --z-light: 30;
   --z-atmosphere: 40;
+
+  /* ======================================================================
+   * 7. THE PHONE ITSELF
+   *
+   * Added when the room became something she can keep on her home screen.
+   * Opened from an icon there is no Safari around it any more, and the two
+   * things that used to sit in that browser chrome — the notch at the top and
+   * the home indicator at the bottom — now lie directly over the room.
+   *
+   * The notch is only a matter of not hiding anything behind it. The home
+   * indicator is worse than that: iOS treats the strip it sits in as its own,
+   * and a finger that starts a drag down there is taken to mean "go home". The
+   * drawer is opened by exactly that drag, so the drawer has to keep out of it
+   * or it becomes a handle that sometimes closes the app.
+   *
+   * These are tokens rather than env() written at each site because there are
+   * five such sites, because a test can override a token and cannot override
+   * env(), and because the 0px fallback is then written once. On a desktop
+   * browser, on an older phone, and in Safari with its chrome still on, every
+   * one of these is 0px and the room is laid out exactly as it always was.
+   * ==================================================================== */
+
+  --safe-t: env(safe-area-inset-top, 0px);
+  --safe-b: env(safe-area-inset-bottom, 0px);
 }
