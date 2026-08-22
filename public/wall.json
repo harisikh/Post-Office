@@ -13,25 +13,10 @@
     "heart": true
   },
   {
-    "slot": 5,
-    "itemType": "in-transit",
-    "seed": "000db36c05108c9ae5e"
-  },
-  {
-    "slot": 7,
-    "itemType": "in-transit",
-    "seed": "0008394807d8a67c2f9"
-  },
-  {
     "blob": "447bccb1-3684-46d5-95df-78d5c9f56ce7",
     "slot": 9,
     "seed": "111c038bf4eb1ee5ba4",
     "itemType": "tape"
-  },
-  {
-    "slot": 12,
-    "itemType": "in-transit",
-    "seed": "000efcd3b0ae8b13960"
   },
   {
     "blob": "738b3ae0-b22b-4411-a345-c896ac023016",
@@ -53,11 +38,6 @@
     "heart": true
   },
   {
-    "slot": 29,
-    "itemType": "in-transit",
-    "seed": "00029d0cf3e8eb0af73"
-  },
-  {
     "blob": "45c738d4-7c2d-4e2c-8526-dadc50c8afeb",
     "slot": 34,
     "seed": "200ffcefda341a7a1a7",
@@ -69,21 +49,6 @@
     "blob": "64c2cfcb-a396-4898-bdb6-d6b691a83bce",
     "slot": 38,
     "seed": "610478293c449557459"
-  },
-  {
-    "slot": 39,
-    "itemType": "in-transit",
-    "seed": "00061d742e7ed85592e"
-  },
-  {
-    "slot": 45,
-    "itemType": "in-transit",
-    "seed": "00042b011d74f214d5a"
-  },
-  {
-    "slot": 47,
-    "itemType": "in-transit",
-    "seed": "000dd0ded1231b574f4"
   },
   {
     "blob": "24039d1f-58fa-4d99-83c3-c2c70ac1c128",
@@ -111,11 +76,6 @@
     "heart": true
   },
   {
-    "slot": 64,
-    "itemType": "in-transit",
-    "seed": "0000aa5392853e405f1"
-  },
-  {
     "blob": "06b1b523-f4f4-433b-ba8b-b2c001a39b9a",
     "slot": 70,
     "seed": "620f692f85422b4e36a",
@@ -129,21 +89,11 @@
     "seed": "200c6b209f2f451c7c2"
   },
   {
-    "slot": 77,
-    "itemType": "in-transit",
-    "seed": "0006343cc0240081de1"
-  },
-  {
     "blob": "caceee43-915b-4709-a0ad-8d1eaeb5b475",
     "slot": 83,
     "seed": "3118021510d4887d88d",
     "label": "Open when you need reassurance",
     "heart": true
-  },
-  {
-    "slot": 88,
-    "itemType": "in-transit",
-    "seed": "000bceefb602bc6c404"
   },
   {
     "blob": "39afaad6-1352-41c2-b327-f61dc74b0b66",
@@ -176,11 +126,6 @@
     "seed": "111b6ca570a5db101a2",
     "label": "Open when you need to feel loved",
     "heart": true
-  },
-  {
-    "slot": 112,
-    "itemType": "in-transit",
-    "seed": "000b88e340becd6de4e"
   },
   {
     "blob": "4d4ba9af-5780-43d9-a7dc-10009a7cd4ec",
