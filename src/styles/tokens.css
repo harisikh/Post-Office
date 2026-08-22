@@ -159,6 +159,28 @@
   --docket-rule: #6d6350;
   --docket-stamp: #4c4436;
 
+  /*
+   * --- Outside, at night -----------------------------------------------
+   *
+   * The one place in this project that is not the inside of the room, and it
+   * exists for about eight seconds on her first visit. Everything here is
+   * darker than the darkest interior token, because the interior is lit by a
+   * bulb and the street is lit by nothing — the whole point of the doorstep is
+   * that the warm light is on the far side of the glass.
+   *
+   * Still warm, still never black or grey. A sodium street somewhere out of
+   * frame keeps even the sky faintly brown, and a cold blue night here would
+   * belong to a different film than the room it opens onto.
+   */
+  --night-sky: #0a0705;
+  --night-ground: #0f0b07; /* the pavement, a shade above the sky */
+  --night-facade: #1c150f; /* the building's plaster, unlit */
+  --night-facade-lit: #2a1f15; /* where the window's light falls on it */
+  --night-door: #2d1c0d; /* old painted wood, in shadow */
+  --night-door-lit: #3d2712; /* the edge of it the window catches */
+  /* What is spilling out of the window: the same bulb, seen from outside. */
+  --night-glow: #d99a4a;
+
   /* --- Wax: seals ----------------------------------------------------- */
   --wax-800: #4a120e;
   --wax-700: #631812;

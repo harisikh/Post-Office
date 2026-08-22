@@ -1,13 +1,15 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence } from 'framer-motion';
 
 import type { WallEntry } from '../data/types';
 import { useWall } from '../data/useWall';
 import { useSavedState } from '../data/useSavedState';
 import { todayISO } from '../data/savedState';
+import { FIRST_NOTE_BLOB } from '../data/firstNote';
 import ArchiveDrawer from './ArchiveDrawer';
 import Counter from './Counter';
 import DateStamp from './DateStamp';
+import Doorstep from './Doorstep';
 import LetterStage from './LetterStage';
 import PendantLamp from './PendantLamp';
 import ReadingGlass from './ReadingGlass';
@@ -141,6 +143,49 @@ export default function PostOffice() {
    */
   const { markOpened } = saved;
 
+  /* ------------------------------------------------------------------
+   * THE NOTE ON THE COUNTER.
+   *
+   * On her first visit one letter is already lying open — see the long note in
+   * src/data/firstNote.ts for why it is a letter and not an overlay.
+   *
+   * Three conditions, and all three are about her rather than about this
+   * component: she is inside, the wall has arrived, and she has never opened
+   * this one. `ceremony: false` is what "already open" means in this project —
+   * the same flag a letter taken back out of the drawer carries, because
+   * neither of them is a letter she has to unseal.
+   *
+   * It is held until `entered`, so the note is on the counter when she gets to
+   * the counter and not glowing behind a shut door.
+   *
+   * THE REF IS NOT AN OPTIMISATION. Reaching the page records the opening,
+   * which changes `openedBlobs`, which re-runs this effect — and by then the
+   * condition below is false. Without the latch, StrictMode's double-invoke in
+   * development would also open it twice. One visit, one note, decided once.
+   * ---------------------------------------------------------------- */
+  const notePlaced = useRef(false);
+
+  useEffect(() => {
+    if (notePlaced.current || !saved.entered || entries === null) return;
+
+    /*
+     * Latched before the lookup rather than after it, so that a wall which
+     * genuinely does not contain the note — the entry was retired, or this is
+     * a stale bundle against a newer wall.json — settles on "no note" instead
+     * of asking again on every render for the rest of the visit.
+     */
+    notePlaced.current = true;
+
+    if (openedBlobs.has(FIRST_NOTE_BLOB)) return;
+
+    const note = entries.find((entry) => entry.blob === FIRST_NOTE_BLOB);
+    if (note === undefined) return;
+
+    setReading({ entry: note, ceremony: false });
+  }, [saved.entered, entries, openedBlobs]);
+
+  const { markEntered } = saved;
+
   return (
     <main className={styles.room} ref={roomRef}>
       <div className={styles.halo} aria-hidden="true" />
@@ -206,6 +251,21 @@ export default function PostOffice() {
           />
         )}
       </AnimatePresence>
+
+      {/*
+        THE OUTSIDE OF THE BUILDING, ON HER FIRST VISIT ONLY.
+
+        Rendered here, last, but portalled to <body> and standing above
+        everything — the room and the letter stage are both already mounted
+        underneath it, which is the point. The wall is fetching while she is
+        still on the pavement, and the light she can see through the door is
+        the light that is genuinely on in there.
+
+        `entered` is read synchronously from storage before the first paint
+        (see useSavedState), so on every visit after the first this is simply
+        false and there is no door to flash past her.
+      */}
+      {!saved.entered && <Doorstep onEnter={markEntered} />}
     </main>
   );
 }

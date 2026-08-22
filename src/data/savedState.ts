@@ -73,6 +73,22 @@ export interface OpenedRecord {
 export interface SavedState {
   version: number;
   /**
+   * SHE HAS BEEN THROUGH THE DOOR.
+   *
+   * Added by the session that built the doorstep, and the first field to
+   * arrive here under rule 1 above — it is an ADDITION, not a reshaping. A
+   * browser holding state written before this field existed reads it as
+   * `false`, which is the honest answer: that build had no door, so she has
+   * never opened one.
+   *
+   * The cost of getting it wrong in that direction is one screen she has seen
+   * before. The cost of the other direction — defaulting it to `true` so that
+   * nobody who has already visited is troubled — is that a genuinely new
+   * visitor never sees the outside of the building at all, which is the whole
+   * of the thing this field exists for.
+   */
+  entered: boolean;
+  /**
    * Blob UUID → when she opened it. Absent means unopened.
    *
    * PHASE 7 CHANGED WHAT THESE KEYS ARE, and it is the one change this file's
@@ -93,7 +109,7 @@ export interface SavedState {
 }
 
 function emptyState(): SavedState {
-  return { version: SCHEMA_VERSION, opened: {} };
+  return { version: SCHEMA_VERSION, opened: {}, entered: false };
 }
 
 /**
@@ -210,7 +226,8 @@ export function decode(text: string | null): Decoded {
    */
   const extras: Record<string, unknown> = {};
   for (const [key, value] of Object.entries(parsed)) {
-    if (key === 'version' || key === 'opened' || key === 'heartOpenedOn') continue;
+    if (key === 'version' || key === 'opened' || key === 'entered') continue;
+    if (key === 'heartOpenedOn') continue;
     extras[key] = value;
   }
 
@@ -218,6 +235,12 @@ export function decode(text: string | null): Decoded {
     state: {
       version: typeof parsed.version === 'number' ? parsed.version : SCHEMA_VERSION,
       opened: parseOpened(parsed.opened),
+      /*
+       * Only the literal `true` counts. Anything else — absent, a string, a
+       * number somebody's console left behind — is "she has not been in yet",
+       * which is the state the site already renders correctly.
+       */
+      entered: parsed.entered === true,
     },
     extras,
   };
@@ -283,6 +306,19 @@ export function withOpened(current: Decoded, blob: string, on = todayISO()): Dec
   };
 }
 
+/**
+ * Records that she opened the door and came in.
+ *
+ * IDEMPOTENT, like `withOpened` and for the same reason: it returns the same
+ * object when there is nothing to record, so React can skip the render and the
+ * effect that mirrors this to storage does not run again.
+ */
+export function withEntered(current: Decoded): Decoded {
+  if (current.state.entered) return current;
+
+  return { ...current, state: { ...current.state, entered: true } };
+}
+
 /* ---------------------------------------------------------------------
  * THE SLIP OF PAPER (BRIEF §16).
  *
@@ -338,7 +374,13 @@ export function merge(current: Decoded, incoming: Decoded): Decoded {
   }
 
   return {
-    state: { ...current.state, opened },
+    /*
+     * `entered` merges the same direction everything else does: forward only.
+     * Either copy having been inside means she has been inside, and a slip
+     * restored onto a fresh browser should not put her back on the doorstep of
+     * a post office she has been visiting for months.
+     */
+    state: { ...current.state, opened, entered: current.state.entered || incoming.state.entered },
     extras: { ...incoming.extras, ...current.extras },
   };
 }

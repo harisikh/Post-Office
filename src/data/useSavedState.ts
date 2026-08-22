@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 
 import type { Decoded, SavedState } from './savedState';
-import { fromSlip, load, merge, save, toSlip, withOpened } from './savedState';
+import { fromSlip, load, merge, save, toSlip, withEntered, withOpened } from './savedState';
 
 /**
  * HER HISTORY, AS REACT STATE.
@@ -47,6 +47,18 @@ export interface UseSavedState {
    * what KIND of thing it was recording.
    */
   markOpened: (blob: string) => void;
+  /**
+   * Has she been through the door before? False on her very first visit, and
+   * never false again after it.
+   *
+   * Read synchronously with everything else in this hook, which is what lets
+   * the doorstep decide whether to exist before the first paint. A door that
+   * appeared for one frame in front of somebody who has been coming here for
+   * six months would be worse than no door at all.
+   */
+  entered: boolean;
+  /** Record that she opened the door and came in. Idempotent. */
+  markEntered: () => void;
   /** Her whole history as one line of text, for the slip in the drawer. */
   slip: string;
   /**
@@ -83,6 +95,11 @@ export function useSavedState(): UseSavedState {
     setDecoded((current) => withOpened(current, blob));
   }, []);
 
+  /* Stable forever, for the same reason markOpened is. */
+  const markEntered = useCallback(() => {
+    setDecoded(withEntered);
+  }, []);
+
   const restore = useCallback((text: string) => {
     const incoming = fromSlip(text);
     if (incoming === null) return false;
@@ -99,9 +116,11 @@ export function useSavedState(): UseSavedState {
       opened: decoded.state.opened,
       isOpened,
       markOpened,
+      entered: decoded.state.entered,
+      markEntered,
       slip,
       restore,
     }),
-    [decoded, isOpened, markOpened, slip, restore],
+    [decoded, isOpened, markOpened, markEntered, slip, restore],
   );
 }
